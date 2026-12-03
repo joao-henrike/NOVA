@@ -30,6 +30,11 @@ def plan(a, call=aws, config=load_config):
     if not cap.is_finite() or cap <= 0:
         raise ValueError("Explicit positive budget authorization required")
     snapshot = one(call(region, "rds", "describe-db-snapshots", "--db-snapshot-identifier", a.snapshot), "DBSnapshots")
+    snapshot_tags = {x["Key"]: x["Value"] for x in call(region, "rds", "list-tags-for-resource",
+                     "--resource-name", snapshot["DBSnapshotArn"])["TagList"]}
+    # Never automatically restore a real production/customer-data backup.
+    if snapshot_tags.get("Project") != "NOVA" or snapshot_tags.get("DataClassification") != "synthetic-test-only":
+        raise ValueError("Explicit reviewed synthetic-data snapshot classification required")
     subnet = one(call(region, "rds", "describe-db-subnet-groups", "--db-subnet-group-name", a.subnet_group), "DBSubnetGroups")
     group = one(call(region, "ec2", "describe-security-groups", "--group-ids", a.security_group), "SecurityGroups")
     vpc = one(call(region, "ec2", "describe-vpcs", "--vpc-ids", group["VpcId"]), "Vpcs")
@@ -65,6 +70,7 @@ def plan(a, call=aws, config=load_config):
                "--no-publicly-accessible", "--no-multi-az", "--deletion-protection",
                "--tags", "Key=Project,Value=NOVA", "Key=Environment,Value=restore-sandbox"]
     return {"account": account, "region": region, "target": a.target, "snapshot": review["snapshot_arn"],
+            "data_classification": "synthetic-test-only",
             "snapshot_created": snapshot["SnapshotCreateTime"], "source_resource_id": snapshot["DbiResourceId"],
             "engine_version": snapshot["EngineVersion"], "storage_gib": snapshot["AllocatedStorage"],
             "vpc": review["vpc"], "subnets": ids, "request": request, "approved_budget_usd": str(cap),

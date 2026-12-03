@@ -10,7 +10,7 @@ from nova_config import load_config
 
 def aws(region, *args):
     p = subprocess.run(["aws", *args, "--region", region, "--output", "json", "--no-cli-pager"],
-                       check=True, capture_output=True, text=True)
+                       check=True, capture_output=True, text=True, timeout=60)
     return json.loads(p.stdout)
 
 

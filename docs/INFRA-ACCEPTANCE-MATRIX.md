@@ -23,7 +23,7 @@ INF-01 base AWS, INF-02 VPC, INF-03 routing, INF-04 security groups, INF-05 ALB,
 | INF-27 | Read-only sandbox preflight/health checks, mock fixtures | Orchestrated deploy twice, normal plan provenance, lifecycle and data checks |
 | INF-28 | Isolated read-only rebuild role | Separate mutation policy and executor, OIDC and IAM acceptance |
 | INF-29 | Future nondev deletion protection and final snapshots; dev unchanged | Independent nondev root and verified negative plan tests |
-| INF-30 | State prevent_destroy, optional KMS and retention, metadata audit | Key permissions, backend migration, logs/replication and isolated restore |
+| INF-30 | State prevent_destroy, AES256, retention, metadata audit; KMS blocked | Key permissions, backend migration, logs/replication and isolated restore |
 | INF-31 | Scope guards and rotation metadata review | Credential lifecycle executors, JWT rollover, coordinated DB rotation and revocation |
 | INF-32 | Documentation reconciliation and acceptance matrix | Complete remaining historical references and validate config drift after integration |
 | INF-33 | Pricing SKU matching, budget review, unknown-cost handling | Real CE/SKU results, durable collection, actual alerts and delivery |
@@ -70,3 +70,6 @@ Round 18 offline 86/86, HTTPS 4/4 and state ownership 10/10. Terraform format fa
 
 ## Round 20 addendum
 Round 19 offline 91/91, HTTPS 4/4, ownership 10/10; Terraform static restored to PASS. Checkov and monitoring read-only compatibility remain blocked. Added bucket region/TLS/retention scope checks, read-only RDS recovery inventory and offline reported RTO/RPO drill contract. No state reads, AWS mutation, restore drill, production root or release approval. Production deployment remains disabled.
+
+## Round 21 addendum
+Round 20 offline run 47191410543: 99/99 Python, HTTPS 4/4, ownership 10/10. Standard CI 47191410579: six jobs passed; Checkov 392 pass/1 fail/11 skipped (CKV_AWS_336); Docker read-only candidate started four services but failed without a precise stage. Round 21 adds independent bounded readiness checks, stage diagnostics and classified log counters, fixes preservation of unrelated empty state resources, blocks unknown nonpermitted service/monitoring plan fields, and requires an explicitly reviewed synthetic-test-only snapshot tag for restore requests. Tags are operator assertions, not data classification proof. No AWS mutation. See FINAL-INFRA-REVIEW-2026-12-03.md for consolidated gates. Rounds executed is not percentage of functionality accepted.

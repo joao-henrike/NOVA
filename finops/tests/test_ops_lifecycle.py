@@ -23,6 +23,10 @@ class OpsGuardTests(unittest.TestCase):
         rows=[resource("aws_db_instance.this",["update"]),resource("aws_ecs_service.frontend",["update"],{"desired_count":2},{"desired_count":0})]
         self.assertEqual(len(g.check("shutdown",{"resource_changes":rows})),2)
 
+    def test_unknown_service_attribute_rejected(self):
+        row=resource("aws_ecs_service.backend",["update"],{"load_balancer":[]},{"load_balancer":[]},{"task_definition":True})
+        self.assertTrue(g.check("resume",{"resource_changes":[row]}))
+
     def test_monitoring_revision_only_dynamic_values(self):
         def td(alb,image="same"):
             return {"family":"cloudstart-dev-monitoring","container_definitions":json.dumps([

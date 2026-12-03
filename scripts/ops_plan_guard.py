@@ -17,7 +17,8 @@ def monitoring_revision(c):
     b,n=c.get("before"),c.get("after")
     if not isinstance(b,dict) or not isinstance(n,dict):
         return False
-    if c.get("after_unknown",{}).get("container_definitions"):
+    unknown = c.get("after_unknown", {})
+    if not isinstance(unknown, dict) or any(v for k, v in unknown.items() if k not in {"arn", "arn_without_revision", "id", "revision", "tags_all"}):
         return False
     if changed(b,n)-{"arn","arn_without_revision","id","revision","tags_all","container_definitions"}:
         return False
@@ -61,7 +62,8 @@ def check(mode,plan):
         elif addr in {"aws_ecs_service.frontend","aws_ecs_service.backend","aws_ecs_service.monitoring"}:
             b,n=c.get("before"),c.get("after")
             allowed={"load_balancer","task_definition"} if addr.endswith(".monitoring") else {"load_balancer"}
-            ok=a==["update"] and isinstance(b,dict) and isinstance(n,dict) and not (changed(b,n)-allowed)
+            unknown=c.get("after_unknown",{})
+            ok=a==["update"] and isinstance(b,dict) and isinstance(n,dict) and not (changed(b,n)-allowed) and isinstance(unknown,dict) and not any(v for k,v in unknown.items() if k not in allowed)
             if ok and (b.get("task_definition")!=n.get("task_definition") or c.get("after_unknown",{}).get("task_definition")):
                 ok=addr.endswith(".monitoring") and any(x["address"]=="aws_ecs_task_definition.monitoring" and monitoring_revision(x["change"]) for x in plan["resource_changes"])
         elif NETWORK.fullmatch(addr):

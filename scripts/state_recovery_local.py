@@ -174,9 +174,11 @@ def candidate_states(originals, review, operations):
         # Root outputs are opaque; require separate reviewed migration if present.
         if states[key].get("outputs"):
             raise ValueError("Legacy outputs require manual review")
+        touched = {id(resource) for _, resource, _ in entries}
         for _, resource, instance in entries:
             resource["instances"].remove(instance)
-        states[key]["resources"] = [r for r in states[key]["resources"] if r.get("instances")]
+        states[key]["resources"] = [r for r in states[key]["resources"]
+                                    if id(r) not in touched or r.get("instances")]
         states[key]["serial"] += 1
         list(inventory.managed(states[key]))
     return {key: encode(states[key]) if key in removed else raw for key, raw in originals.items()}

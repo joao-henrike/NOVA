@@ -34,6 +34,15 @@ class LocalRecoveryTests(unittest.TestCase):
         self.assertEqual(changed["lineage"], "legacy")
         self.assertEqual(changed["resources"], [])
 
+    def test_unselected_empty_resource_preserved(self):
+        legacy = json.loads(self.originals[self.key])
+        empty = {"mode": "managed", "type": "aws_lb", "name": "unrelated",
+                 "provider": "provider.aws", "instances": []}
+        legacy["resources"].append(empty)
+        self.originals[self.key] = r.encode(legacy)
+        result = json.loads(r.candidate_states(self.originals, self.review, self.ops)[self.key])
+        self.assertEqual(result["resources"], [empty])
+
     def test_unverified_or_ambiguous_rejected(self):
         for status in ("LIVE_LEGACY_ONLY", "IDENTITY_MISMATCH", "FOREIGN_VPC"):
             self.review["legacy_instances"][0]["status"] = status
