@@ -45,3 +45,7 @@ Portability is currently restricted to us-east-1 and canonical account bucket na
 
 ## Round 13 addendum
 Latest completed standard CI for 5831133 (run 47168867009): six jobs passed; Security Scans failed with CKV_AWS_356 (review IAM), CKV_AWS_336 (monitoring task) and CKV_AWS_19 (bootstrap S3 encryption). Offline run 47168866906 passed. Round 13 narrows the review IAM and restores explicit AES256 (KMS migration input blocked); it adds a disposable Docker read-only compatibility candidate, not an accepted ECS change. Do not treat any finding as resolved until new CI confirms it.
+
+
+## Round 14 addendum
+Round 13 standard CI 47169689823: Checkov 388 passed / 1 failed / 11 skipped. CKV_AWS_356 and CKV_AWS_19 no longer reported; CKV_AWS_336 remains. Monitoring read-only compatibility candidate failed. Offline tests passed. Round 14 adds a local-only duplicate reconciliation executor with evidence hash checks, private candidate states, completion marker and byte-preserving rollback copies. Remote migration, legacy-only resources and remote rollback are NOT implemented or approved.

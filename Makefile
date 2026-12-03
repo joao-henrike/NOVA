@@ -175,3 +175,7 @@ secret-rotation-review:
 .PHONY: production-review-test
 production-review-test:
 	python3 -m unittest discover -s finops/tests -p test_production_review.py -v
+
+.PHONY: state-recovery-local-test
+state-recovery-local-test:
+	python3 -m unittest discover -s finops/tests -p test_state_recovery_local.py -v
