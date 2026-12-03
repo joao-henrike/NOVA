@@ -187,3 +187,7 @@ rds-restore-executor-test:
 .PHONY: ops-lifecycle-test
 ops-lifecycle-test:
 	python3 -m unittest discover -s finops/tests -p test_ops_lifecycle.py -v
+
+.PHONY: rotation-readiness
+rotation-readiness:
+	python3 scripts/rotation_readiness.py --account "$(ACCOUNT)"

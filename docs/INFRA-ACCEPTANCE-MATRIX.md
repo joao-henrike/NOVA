@@ -64,3 +64,6 @@ Round 16 offline 77/77; HTTPS 4/4, state ownership 10/10. Standard CI six succes
 
 ## Round 18 addendum
 Round 17 offline CI 82/82 plus HTTPS 4/4 and state ownership 10/10. Added explicit linked-account CE scope, preservation of partial/legacy billing, one-shot locked durable-host collection, SQLite consistent backup/verify and optional monthly AWS Budgets SNS alerts (disabled by default). Real CE compatibility, scheduler provisioning, notification delivery and CUR reconciliation remain pending. No AWS writes.
+
+## Round 19 addendum
+Round 18 offline 86/86, HTTPS 4/4 and state ownership 10/10. Terraform format failed for finops_budget.tf; spacing corrected from exact CI diff. Checkov 392 pass/1 fail/11 skipped; monitoring compatibility remains failed. Added metadata-only rotation readiness and retired unsafe legacy recovery mutations; no credential rotation or AWS calls performed. Live consumer review, dual credentials, session continuity, secret promotion and rollback remain pending.

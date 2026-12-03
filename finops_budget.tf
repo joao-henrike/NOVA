@@ -25,11 +25,11 @@ resource "aws_budgets_budget" "finops_monthly" {
       forecast_100 = ["FORECASTED", 100]
     }
     content {
-      comparison_operator        = "GREATER_THAN"
-      threshold                  = tonumber(notification.value[1])
-      threshold_type             = "PERCENTAGE"
-      notification_type          = notification.value[0]
-      subscriber_sns_topic_arns  = [var.finops_budget_sns_topic_arn]
+      comparison_operator       = "GREATER_THAN"
+      threshold                 = tonumber(notification.value[1])
+      threshold_type            = "PERCENTAGE"
+      notification_type         = notification.value[0]
+      subscriber_sns_topic_arns = [var.finops_budget_sns_topic_arn]
     }
   }
 
