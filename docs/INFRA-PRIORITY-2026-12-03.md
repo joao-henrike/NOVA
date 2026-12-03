@@ -30,3 +30,5 @@ INF-16/17: live reviewed plan, state reconciliation and signed-off runtime evide
 
 ### Additional safeguards and evidence
 `make infra-audit` records state metadata, ownership, inventory, ECS services and runtime health in a private evidence directory. Exit 1 indicates a failed check, exit 2 an incomplete acceptance (Terraform plan and authenticated flows explicitly skipped). Deployment checkout is bound to account/region/bucket/key; existing unverified cached credentials or bootstrap state require a fresh checkout. No files removed. Ops overrides cannot disagree with selected config. Budget verdict is unknown when no forecast exists.
+
+**Superseding status:** see [INFRA-ACCEPTANCE-MATRIX.md](INFRA-ACCEPTANCE-MATRIX.md) for all official infrastructure cards and residual implementation/acceptance blockers. This document records the initial rounds, not a full current release verdict.

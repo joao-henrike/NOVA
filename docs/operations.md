@@ -39,7 +39,7 @@ NOVA_AWS_REGION and NOVA_EXPECTED_ACCOUNT_ID can override the non-secret values 
 
 ## Account and region guard
 
-Before every AWS operation, the script calls aws sts get-caller-identity and compares the returned account ID with EXPECTED_AWS_ACCOUNT_ID from config/dev.env (default 760396521507). A mismatch terminates the command before the requested action runs. The configured region is read from config/dev.env.
+Before every AWS operation, the script calls aws sts get-caller-identity and compares the returned account ID with EXPECTED_AWS_ACCOUNT_ID from the account-specific file selected by NOVA_CONFIG_ENV (or config/dev.env). A mismatch terminates the command before the requested action runs. The configured region is read from the selected file.
 
 The script never reads, sources, prints, or writes AWS credentials or application secrets. It uses only the current AWS CLI credentials/profile/role.
 
@@ -127,7 +127,7 @@ The infrastructure helper needs the local ignored files created by the deploymen
 .deploy/backend-auth-secret-arn.env
 ~~~
 
-Those files are intentionally not committed. If they are missing, the helper fails closed rather than rotating the Grafana password or guessing database/authentication secret ARNs. Run full infrastructure commands from the same local deployment workspace after checking out `TESTE1`.
+Those files are intentionally not committed. If they are missing, the helper fails closed rather than rotating the Grafana password or guessing database/authentication secret ARNs. Use a verified account-bound deployment workspace on an allowed operational branch; do not reuse unverified cached files.
 
 A stopped RDS DB instance is automatically restarted after seven consecutive days. Therefore this is a cost-reduction mode for temporary shutdown, not an indefinite zero-cost state. For a longer shutdown, the databases need a separate snapshot/retention and deletion/recovery procedure; that destructive workflow is intentionally not included here.
 
@@ -240,3 +240,5 @@ make ops-test
 The tests verify valid scaling, Terraform-configured capacity limits, account mismatch rejection, monitoring singleton constraints, unknown log-group rejection, and that an RDS stop request is not sent without interactive confirmation.
 
 These local tests do not prove the live AWS identity has permissions or that the currently deployed resources match the configuration. Verify current state using make ops ACTION=overview before making any change.
+
+Engineering branch changes: see [shutdown/restore review](INF-20-21-OPERATIONS-RESTORE.md). New previews do not apply plans. Local deploy and infrastructure Ops share a checkout-local flock; it is not a distributed lease. Each deploy uses a unique private temporary Terraform directory, removed on exit; later manual plans must initialize their own backend rather than reuse /tmp/nova-terraform-data. The active deployment remains unchanged.

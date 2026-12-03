@@ -1,0 +1,44 @@
+# NOVA infrastructure acceptance matrix — 2026-12-03
+
+Scope: PR #44, engineering/infra-priority-20261203. Source: official NOVA Trello infrastructure list (33 cards), code on this branch and CI evidence. No Trello mutations. No AWS deployment or merge in these rounds. Implementation is not live acceptance.
+
+## Official historical completed cards (15)
+INF-01 base AWS, INF-02 VPC, INF-03 routing, INF-04 security groups, INF-05 ALB, INF-06 ECS/autoscaling, INF-07 ECR, INF-08 RDS, INF-09 remote state, INF-10 IAM/secrets, INF-11 deploy, INF-12 CI/security, INF-13 dev CD/rebuild, INF-14 Ops/teardown, INF-15 documentation. Historical completion is not regression evidence; INF-13 destructive rebuild has intentionally been replaced with read-only review pending safe execution.
+
+## Remaining official cards (18)
+
+| Card | Branch work / evidence | Residual acceptance |
+|---|---|---|
+| INF-16 | Account metadata, ownership audit, versioned state review; operator reported normal plan with no changes on deployed baseline | Record dated baseline evidence; repeat on integrated commit |
+| INF-17 | Operational baseline reported healthy; read-only audit | Repeat integrated deploy and authenticated checks |
+| INF-18 | Explicit account OIDC/CD, account-scoped bootstrap | Actual trust, role, Environment and approved CD; CI retry provenance |
+| INF-19 | HTTPS listener migration, ACM preflight, secure cookies, plan guard | Domain/ACM/DNS/OAuth, migration, rollback and sessions |
+| INF-20 | Guarded shutdown/resume, preview, phases | Dependency-aware guard for alarm/collector changes, capacity recovery, lifecycle test |
+| INF-21 | Verified encrypted snapshots, restore review | Restore executor, data checks, rollback and sandbox cleanup |
+| INF-22 | Offline release manifest validation | Separate root/backend, protected production role and CD executor |
+| INF-23 | Future Multi-AZ profile, retention and DR design | Restore/PITR, failover tests, measured RTO/RPO |
+| INF-24 | Partial container hardening, CI SBOM | CKV_AWS_336, Grafana/Zabbix compatibility, digest provenance/signing, edge hardening review |
+| INF-25 | Governance and FinOps runbook | Approved owners, escalation, alert delivery, incident exercise |
+| INF-26 | Version-pinned backups, dry-run conflict review | Controlled migration/rollback and restart acceptance; no automatic state mutations |
+| INF-27 | Read-only sandbox preflight/health checks, mock fixtures | Orchestrated deploy twice, normal plan provenance, lifecycle and data checks |
+| INF-28 | Isolated read-only rebuild role | Separate mutation policy and executor, OIDC and IAM acceptance |
+| INF-29 | Future nondev deletion protection and final snapshots; dev unchanged | Independent nondev root and verified negative plan tests |
+| INF-30 | State prevent_destroy, optional KMS and retention, metadata audit | Key permissions, backend migration, logs/replication and isolated restore |
+| INF-31 | Scope guards and rotation metadata review | Credential lifecycle executors, JWT rollover, coordinated DB rotation and revocation |
+| INF-32 | Documentation reconciliation and acceptance matrix | Complete remaining historical references and validate config drift after integration |
+| INF-33 | Pricing SKU matching, budget review, unknown-cost handling | Real CE/SKU results, durable collection, actual alerts and delivery |
+
+## Confirmed preceding CI
+Commit 568964076a632875edd3ef9fad19e3b0bb5ed2af:
+- Offline tests: 56/56, AWS CI scope tests, HTTPS 4/4, state ownership 10/10 (run 47162405169).
+- Standard CI (run 47162405443): Terraform static, Compose, workflow contracts, backend, image runtime and CodeQL passed; Security Scans failed at Checkov. Do not mark entire CI green. No live AWS execution.
+- New commit results must be checked independently.
+
+## Integration policy
+1. Keep PR draft; no merge, apply, shutdown, destroy or cloud credential rotation while blockers remain.
+2. Complete known implementation gaps, verify no regressions in static/offline tests, resolve Checkov without a blanket exemption, review secrets/plan handling, CI scripts and account scope.
+3. Review exact integrated commit in isolated authorized sandbox with budget. Require real evidence for OIDC, TLS, DB, lifecycle, restore and no-op repeat plan. No production rollout until independent production root and controls are implemented.
+4. Update Trello only after evidence matches individual acceptance criteria. All 18 cards remain officially open at time of review; no claim of 33/33 completion.
+
+## Additional known limitations
+Portability is currently restricted to us-east-1 and canonical account bucket naming. The deployment temporary directory is unique and private and local deploy/operations share a lock; this does not serialize independent checkouts or CI. Existing unbound caches need review or a fresh checkout. CloudShell home disk constraints, Docker plugin discovery and durable FinOps collection remain to be addressed. Never publish credentials, raw state or plan JSON.

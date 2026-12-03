@@ -32,7 +32,7 @@ run services bash scripts/nova-ops.sh services
 # The healthcheck, not merely a successful inventory API call, validates runtime health.
 run inventory bash scripts/destroy-all.sh --inventory-only
 run healthcheck bash scripts/nova-healthcheck.sh
-if grep -q '^\[WARN' "$dir/healthcheck.log" && grep -q $'^healthcheck\tPASS\t' "$results"; then
+if grep -Eq 'WARN: [1-9][0-9]*|^\[WARN' "$dir/healthcheck.log" && grep -q $'^healthcheck\tPASS\t' "$results"; then
   sed -i $'s/^healthcheck\tPASS\t0$/healthcheck\tWARN\t0/' "$results"
 fi
 printf 'terraform_plan_review\tSKIP\t-\nfunctional_authenticated\tSKIP\t-\n' >> "$results"

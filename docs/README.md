@@ -53,3 +53,7 @@ The preserved `CloudStart_MVP_Arquitetura_Atual.drawio.png` in the repository ro
 ## Recommended review sequence
 
 For infrastructure or release changes, read [Architecture](architecture.md), [Security](security.md), [Configuration](configuration-reference.md), and [CI/CD](ci-cd.md) together. For an actual deployment or teardown, follow [Deployment and Operations](deployment.md) and verify the AWS account, region, branch, plan, and confirmation gates before any state-changing operation.
+
+## Infrastructure engineering branch — PR #44
+
+[Acceptance matrix and merge blockers](INFRA-ACCEPTANCE-MATRIX.md) is the canonical current branch status. The historical TESTE1 runbook does not authorize deployment of this draft PR. See the linked per-task runbooks for actual implementation boundaries.

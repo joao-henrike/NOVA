@@ -11,6 +11,9 @@ on:
       - "scripts/*ci-aws-config.sh"
       - "scripts/*https*"
       - "scripts/nova_state_recovery.py"
+      - "scripts/deploy.sh"
+      - "scripts/infra-acceptance-readonly.sh"
+      - "docs/INFRA-ACCEPTANCE-MATRIX.md"
       - "scripts/production_review.py"
       - "scripts/state_protection_review.py"
       - "scripts/secret_rotation_review.py"
@@ -39,6 +42,9 @@ on:
       - "scripts/*ci-aws-config.sh"
       - "scripts/*https*"
       - "scripts/nova_state_recovery.py"
+      - "scripts/deploy.sh"
+      - "scripts/infra-acceptance-readonly.sh"
+      - "docs/INFRA-ACCEPTANCE-MATRIX.md"
       - "scripts/production_review.py"
       - "scripts/state_protection_review.py"
       - "scripts/secret_rotation_review.py"
@@ -97,3 +103,7 @@ jobs:
         run: |
           bash -n scripts/provision-db-credentials.sh
           bash -n scripts/provision-backend-auth-secret.sh
+      - name: Deployment integration syntax
+        run: |
+          bash -n scripts/deploy.sh
+          bash -n scripts/infra-acceptance-readonly.sh

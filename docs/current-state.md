@@ -1,3 +1,5 @@
+
+> Engineering update (2026-12-03): [acceptance matrix](INFRA-ACCEPTANCE-MATRIX.md) supersedes historical status claims for PR #44. Historical results below are not proof of current live readiness.
 # CloudStart — Current MVP State Audit
 
 > This document is an implementation inventory. It exists to answer one question precisely: **what is actually present in the repository right now?**
@@ -220,7 +222,7 @@ A Terraform resource proves that the repository declares that resource. It does 
 | S3 lockfile | ✅ | Active root backend locking |
 | Bootstrap DynamoDB table | ✅ | Compatibility resource only; not used by root backend locking |
 | Root .terraform.lock.hcl committed | ✅ | |
-| Guarded development terraform apply | ✅ | Saved-plan allowlist in deploy/rebuild workflows |
+| Guarded development terraform apply | ✅ | Saved-plan allowlist in deploy workflows |
 | General-purpose automatic infrastructure apply | ❌ | Infrastructure changes outside the CD allowlist need explicit operator review |
 
 ### 3.11 CI/CD
@@ -237,7 +239,7 @@ A Terraform resource proves that the repository declares that resource. It does 
 | Guarded development ECS deployment | ✅ | Saved Terraform plan and resource allowlist |
 | Database migration deployment | ✅ | Bootstrap -> Alembic -> grants bootstrap |
 | Post-deployment smoke checks | ✅ | ALB, API, database, Grafana |
-| Destructive dev rebuild | ✅ | Manual-only; exact REBUILD confirmation |
+| Dev rebuild review | 🟡 | Read-only, separately protected; execution pending |
 | Production deployment | ❌ | No production workflow |
 | Separate workflow-level rollback pipeline | 🟡 | ECS deployment circuit breaker/rollback is enabled; no separate release rollback orchestrator |
 
@@ -374,7 +376,7 @@ The ALB's optional HTTPS listener is implemented in Terraform; the ACM certifica
 | Standard CI | .github/workflows/ci.yml |
 | Extreme validation | .github/workflows/extreme-validation.yml |
 | Development CD | .github/workflows/deploy-dev.yml |
-| Manual development rebuild | .github/workflows/rebuild-dev.yml |
+| Manual development rebuild review | .github/workflows/rebuild-dev.yml |
 | Configuration reference | docs/configuration-reference.md |
 | Architecture / security / operations | docs/architecture.md, docs/security.md, docs/deployment.md |
 | Dependency automation | .github/dependabot.yml |

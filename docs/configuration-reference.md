@@ -60,7 +60,7 @@ The root stack declares 66 input variables in variables.tf.
 | alb_domain_name | string | "" | No | DNS hostname covered by acm_certificate_arn. Required when HTTPS is enabled; DNS must be pointed to the ALB outside this stack. |
 | monitoring_desired_count | number | 1 | No | Number of ECS monitoring tasks. The stack contains a stateful Zabbix server, so the MVP keeps one task by default. |
 | monitoring_task_cpu | number | 1024 | No | Fargate CPU units for the combined Zabbix/Grafana monitoring task. |
-| monitoring_task_memory | number | 2048 | No | Fargate memory in MiB for the combined Zabbix/Grafana monitoring task. |
+| monitoring_task_memory | number | 4096 | No | Fargate memory in MiB for the combined Zabbix/Grafana monitoring task. |
 | zabbix_server_image | string | "zabbix/zabbix-server-pgsql:alpine-7.4.15" | No | Zabbix server PostgreSQL container image. |
 | zabbix_web_image | string | "zabbix/zabbix-web-nginx-pgsql:alpine-7.4.15" | No | Zabbix web interface PostgreSQL/Nginx container image. |
 | grafana_image | string | "grafana/grafana:13.2.3" | No | Grafana OSS container image. |
@@ -109,8 +109,8 @@ Tracked file: config/dev.env.
 | Variable | Current development value | Purpose |
 | --- | --- | --- |
 | AWS_REGION | us-east-1 | AWS region used by local deployment scripts. |
-| EXPECTED_AWS_ACCOUNT_ID | 760396521507 | Account allow-list checked before AWS operations. |
-| TF_STATE_BUCKET | cloudstart-nova-terraform-state-760396521507 | S3 remote-state bucket. |
+| EXPECTED_AWS_ACCOUNT_ID | Explicit selected account | Account allow-list checked before AWS operations. |
+| TF_STATE_BUCKET | cloudstart-nova-terraform-state-<account> | S3 remote-state bucket. |
 | TF_STATE_KEY | cloudstart/dev/terraform.tfstate | Canonical root Terraform state object. |
 | LEGACY_TF_STATE_KEYS | cloudstart/redeploy-2026-10-08/terraform.tfstate, cloudstart/terraform.tfstate | Older state keys considered by destroy/rebuild tooling. |
 
@@ -118,22 +118,23 @@ These values are deployment metadata, not credentials.
 
 ## 4. GitHub Actions configuration
 
-The normal deployment workflow uses the GitHub Environment `development`. The destructive rebuild workflow uses the separate `development-rebuild` Environment; do not configure both workflows against the same AWS role or trust boundary.
+The normal deployment workflow uses the GitHub Environment `development`. The read-only rebuild review workflow uses the separate `development-rebuild` Environment; do not configure both workflows against the same AWS role or trust boundary.
 
 ### Repository variables
 
 | Variable | Required? | Purpose |
 | --- | --- | --- |
 | AWS_CD_ROLE_ARN | Yes for deploy and live Extreme Validation | Non-destructive CD IAM role assumed through GitHub OIDC. Its trust policy is scoped to this repository's immutable IDs and the `development` Environment. |
-| AWS_REBUILD_ROLE_ARN | Yes for manual rebuild only | Separate destructive-rebuild IAM role. It is used only with the `development-rebuild` Environment and must not be the CD role. |
-| TF_STATE_BUCKET | No | Overrides the committed development S3 bucket name. If omitted, workflows use cloudstart-nova-terraform-state-760396521507. |
+| AWS_REBUILD_ROLE_ARN | Yes for manual rebuild review only | Separate read-only rebuild review IAM role. It is used only with the `development-rebuild` Environment and must not be the CD role. |
+| EXPECTED_AWS_ACCOUNT_ID | Yes | Explicit selected account; verified via STS. |
+| TF_STATE_BUCKET | Yes | Account-specific canonical bucket. No hardcoded fallback. |
 | TERRAFORM_AWS_REGION | No | Region override used by deploy-dev.yml; default is us-east-1. The manual rebuild workflow is currently fixed to us-east-1. |
 
 ### GitHub Environment secrets
 
 | Secret | Required? | Purpose |
 | --- | --- | --- |
-| GRAFANA_ADMIN_PASSWORD | Yes for normal CD and live Extreme Validation | Grafana administrator password passed as a sensitive Terraform input. The destructive rebuild generates a separate temporary value and masks it in workflow logs. |
+| GRAFANA_ADMIN_PASSWORD | Yes for normal CD and live Extreme Validation | Grafana administrator password passed as a sensitive Terraform input. The rebuild review does not require or generate a password. |
 | GOOGLE_CLIENT_ID | Optional | Google OAuth client ID. |
 | GOOGLE_CLIENT_SECRET | Optional | Google OAuth client secret. |
 | GOOGLE_REDIRECT_URI | Optional | Exact registered Google callback URL. |
@@ -195,7 +196,7 @@ Passwords are generated on first creation and kept in Secrets Manager. The ignor
 
 Terraform manages cloudstart-dev/monitoring/grafana-admin.
 
-The value is passed through the sensitive grafana_admin_password input. scripts/deploy.sh creates or reuses a local password file at .deploy/grafana-admin-password; normal GitHub CD uses the GRAFANA_ADMIN_PASSWORD Environment secret; the manual rebuild generates a temporary password. The secret value must never be committed.
+The value is passed through the sensitive grafana_admin_password input. scripts/deploy.sh creates or reuses a local password file at .deploy/grafana-admin-password; normal GitHub CD uses the GRAFANA_ADMIN_PASSWORD Environment secret; the rebuild review does not read this value. The secret value must never be committed.
 
 ## 8. Remote state and locking
 
@@ -226,7 +227,7 @@ scripts/ensure-terraform-state.sh validates the expected AWS account, bucket own
 | deploy-dev.yml | Pushes immutable Git-SHA images and applies an allowlisted development plan after CI. | Changes development AWS resources. |
 | rebuild-dev.yml | Manual destructive teardown/rebuild; exact input REBUILD required. | Destroys and recreates CloudStart development resources; state bucket is retained. |
 
-The deploy workflow is triggered by application/runtime artifact paths on branch Joao or by workflow_dispatch. Changes to documentation, Terraform, scripts, or workflow definitions alone do not trigger automatic application deployment. The CD job requires AWS_CD_ROLE_ARN; TF_STATE_BUCKET is optional because it has a default.
+The deploy workflow is triggered by application/runtime artifact paths on branch Joao or by workflow_dispatch. Changes to documentation, Terraform, scripts, or workflow definitions alone do not trigger automatic application deployment. The CD job requires AWS_CD_ROLE_ARN, EXPECTED_AWS_ACCOUNT_ID and TF_STATE_BUCKET.
 
 ## 10. Validation ownership
 
@@ -343,6 +344,10 @@ The bootstrap outputs are:
 
 The GitHub OIDC roles are AWS IAM resources, but their intended trust and permission policies are version-controlled in `bootstrap/github-oidc/main.tf`. The one-time non-destructive role bootstrap is performed by `scripts/bootstrap-github-oidc-role.sh` after the operator explicitly confirms `CREATE_GITHUB_OIDC_ROLE`. The CD trust policy is restricted to this repository's immutable owner/repository IDs, the `development` GitHub Environment, and the `sts.amazonaws.com` audience. The live AWS role and the repository variable containing its ARN still need to be provisioned/configured by an authorized operator.
 
-The normal development CD and live-AWS stage in Extreme Validation use the repository Actions variable `AWS_CD_ROLE_ARN`. The destructive rebuild uses the separate `AWS_REBUILD_ROLE_ARN` variable and `development-rebuild` Environment. A missing `AWS_CD_ROLE_ARN` causes the CD job not to run and Extreme Validation to fail closed with the AWS checks marked as skipped; it does not mean local CI failed.
+The normal development CD and live-AWS stage in Extreme Validation use the repository Actions variable `AWS_CD_ROLE_ARN`. The read-only rebuild review uses the separate `AWS_REBUILD_ROLE_ARN` variable and `development-rebuild` Environment. A missing `AWS_CD_ROLE_ARN` causes configuration validation to fail and Extreme Validation to fail closed with the AWS checks marked as skipped; it does not mean local CI failed.
 
 At the 30 October 2026 (São Paulo local time) validation snapshot, Extreme Validation run [#272](https://github.com/joao-henrike/NOVA/actions/runs/41148307721) on commit `3c72538750811476a8ddaf7a3880a8cd7a850e2d` showed `AWS_CD_ROLE_ARN` empty. See the [CI/CD evidence section](ci-cd.md#latest-recorded-validation-evidence). Confirm the live GitHub repository variable and AWS role before treating OIDC deployment as ready.
+
+## Engineering branch additions (not live acceptance)
+
+See [infra acceptance matrix](INFRA-ACCEPTANCE-MATRIX.md). Local metadata may be selected with NOVA_CONFIG_ENV. Nondev profiles are blocked by the current root precondition pending a separate backend. State bootstrap supports optional state_kms_key_arn and state_noncurrent_retention_days (default 30); migration of existing buckets is not automatic. Nondev db_multi_az and monitoring_db_multi_az default true, with dev remaining single-AZ.
