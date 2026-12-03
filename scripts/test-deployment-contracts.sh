@@ -165,9 +165,9 @@ grep -q -- '-refresh=true' "$ROOT/scripts/deploy.sh"
 grep -q 'reconcile_baseline' "$ROOT/scripts/deploy.sh"
 grep -q "aws_ecs_service" "$ROOT/scripts/deploy.sh"
 
-bash -n "$ROOT/scripts/deploy.sh" "$ROOT/scripts/doctor.sh" \
-  "$ROOT/scripts/destroy-all.sh" "$ROOT/scripts/snapshot-rds-before-destroy.sh" \
-  "$ROOT/scripts/delete-project-secrets.sh" "$ROOT/scripts/check-baseline-plan.sh"
+for script in deploy.sh doctor.sh destroy-all.sh snapshot-rds-before-destroy.sh delete-project-secrets.sh check-baseline-plan.sh; do
+  bash -n "$ROOT/scripts/$script"
+done
 bash -n "$ROOT/scripts/bootstrap-local.sh"
 # Bootstrap must retry transient release-download failures and verify the pinned TFLint asset.
 grep -Fq -- '--retry-all-errors' "$ROOT/scripts/bootstrap-local.sh"
@@ -189,29 +189,68 @@ print("Teardown child-process environment contract passed.")
 PY
 
 # Check the fail-closed RDS snapshot helper without AWS credentials.
+# Synthetic account, exact query responses, no network or real AWS fallback.
 mkdir -p "$tmp/mock-bin"
 cat > "$tmp/mock-bin/aws" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+printf '%s\n' "$*" >> "$MOCK_AWS_CALLS"
 case "$*" in
-  *"sts get-caller-identity"*) echo 760396521507 ;;
+  *"sts get-caller-identity"*) echo "${MOCK_ACCOUNT:-123456789012}" ;;
   *"rds describe-db-instances"*"cloudstart-dev-monitoring-db"*)
     echo "DBInstanceNotFound" >&2; exit 254 ;;
-  *"rds describe-db-instances"*"cloudstart-dev-db"*) echo available ;;
+  *"rds describe-db-instances"*"cloudstart-dev-db"*"DbiResourceId"*)
+    echo db-synthetic-source ;;
+  *"rds describe-db-instances"*"cloudstart-dev-db"*"DBInstanceStatus"*) echo available ;;
   *"rds create-db-snapshot"*)
-    if [[ "$MOCK_SNAPSHOT_FAILURE" == 1 ]]; then echo "Simulated snapshot failure" >&2; exit 41; fi ;;
-  *"rds wait db-snapshot-available"*) ;;
-  *) echo "Unexpected mock action: $*" >&2; exit 90 ;;
+    if [[ "$MOCK_SNAPSHOT_CASE" == create-failure ]]; then
+      echo "Simulated snapshot failure" >&2; exit 41
+    fi ;;
+  *"rds wait db-snapshot-available"*)
+    if [[ "$MOCK_SNAPSHOT_CASE" == wait-failure ]]; then exit 42; fi ;;
+  *"rds describe-db-snapshots"*)
+    encrypted=true; source=db-synthetic-source; status=available
+    case "$MOCK_SNAPSHOT_CASE" in
+      unencrypted) encrypted=false ;;
+      wrong-source) source=db-different-source ;;
+      incomplete) status=creating ;;
+    esac
+    jq -nc --arg source "$source" --arg status "$status" --argjson encrypted "$encrypted" \
+      '{Status:$status,DBInstanceIdentifier:"cloudstart-dev-db",DbiResourceId:$source,Encrypted:$encrypted,SnapshotType:"manual"}'
+    ;;
+  *) echo "Unexpected mock action" >&2; exit 90 ;;
 esac
 MOCK
 chmod +x "$tmp/mock-bin/aws"
-export AWS_REGION=us-east-1 EXPECTED_AWS_ACCOUNT_ID=760396521507
-export MOCK_SNAPSHOT_FAILURE=0
-PATH="$tmp/mock-bin:$PATH" bash "$ROOT/scripts/snapshot-rds-before-destroy.sh" > "$tmp/snapshots.out"
-grep -q '^PRESERVED_SNAPSHOT=cloudstart-dev-db-pre-destroy-' "$tmp/snapshots.out"
-export MOCK_SNAPSHOT_FAILURE=1
-if PATH="$tmp/mock-bin:$PATH" bash "$ROOT/scripts/snapshot-rds-before-destroy.sh" > "$tmp/snapshots.err" 2>&1; then
-  echo "Snapshot failure did not block deletion." >&2; exit 1
+export AWS_REGION=us-east-1 EXPECTED_AWS_ACCOUNT_ID=123456789012
+export MOCK_AWS_CALLS="$tmp/aws.calls" MOCK_ACCOUNT=123456789012 MOCK_SNAPSHOT_CASE=success
+: > "$MOCK_AWS_CALLS"
+snapshot_test() {
+  PATH="$tmp/mock-bin:$PATH" bash "$ROOT/scripts/snapshot-rds-before-destroy.sh"
+}
+snapshot_test > "$tmp/snapshots.out"
+grep -q '^PRESERVED_SNAPSHOT=cloudstart-dev-db-pre-destroy-[0-9]\{20\}$' "$tmp/snapshots.out"
+grep -qx 'ABSENT_DATABASE=cloudstart-dev-monitoring-db' "$tmp/snapshots.out"
+grep -q 'rds describe-db-snapshots' "$MOCK_AWS_CALLS"
+echo "PASS: encrypted snapshot with verified source identity"
+for scenario in create-failure wait-failure unencrypted wrong-source incomplete; do
+  export MOCK_SNAPSHOT_CASE="$scenario"
+  : > "$MOCK_AWS_CALLS"
+  if snapshot_test > "$tmp/snapshots.out" 2> "$tmp/snapshots.err"; then
+    echo "Snapshot scenario should fail: $scenario" >&2; exit 1
+  fi
+  if grep -q '^PRESERVED_SNAPSHOT=' "$tmp/snapshots.out"; then
+    echo "Unverified snapshot reported as preserved" >&2; exit 1
+  fi
+  echo "PASS: rejected $scenario"
+done
+export MOCK_ACCOUNT=999999999999 MOCK_SNAPSHOT_CASE=success
+: > "$MOCK_AWS_CALLS"
+if snapshot_test > "$tmp/snapshots.out" 2> "$tmp/snapshots.err"; then
+  echo "Wrong account should fail" >&2; exit 1
 fi
-
+if grep -q 'rds ' "$MOCK_AWS_CALLS"; then
+  echo "RDS called before validating account" >&2; exit 1
+fi
+echo "PASS: rejected wrong account before RDS"
 echo "Deploy and teardown contract tests passed."

@@ -36,3 +36,6 @@ No blanket scanner exemption, no destructive automated rebuild, no remote state 
 
 ## Post-round 21 progress
 Run 47192093708 confirms isolated Docker read-only candidate PASS and seven of eight standard jobs pass; CKV_AWS_336 remains. Offline 101/101, HTTPS 4/4, ownership 10/10. Wrapper images and optional ECS read-only profile implemented for separate sandbox review. Actual Fargate acceptance, ECR publication/digest provenance, rollout and Checkov closure remain pending. No AWS change.
+
+## Final offline closure
+Commit 009655cf4b936ab38b8abcb0ebb5816181c4cace: offline CI 47192757772 passed 103/103 Python, HTTPS 4/4 and ownership 10/10. CI 47192757797: Checkov 393 pass/0 fail/11 skipped, Trivy and Gitleaks passed; Docker wrapper declarations, writable mounts and runtime passed. The remaining security job failure was the stale mocked RDS snapshot contract. Corrected mock now asserts immutable source identity, encrypted/manual/available snapshot and no AWS operations on wrong account, with five negative snapshot scenarios. Added explicit protected-account distinction to optional Fargate profile. Static Checkov PASS does not prove runtime read-only: default stays false. No blanket scanner suppression added. Fresh CI is required. See AWS-REAL-ACCEPTANCE.md for the sequential AWS runbook; no cloud action taken here.

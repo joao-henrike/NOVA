@@ -416,12 +416,14 @@ resource "aws_ecs_task_definition" "monitoring" {
     precondition {
       condition = !var.monitoring_readonly_candidate || (
         var.environment == "dev" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
         alltrue([
           for image in [var.zabbix_server_image, var.zabbix_web_image, var.grafana_image] :
           can(regex("^${data.aws_caller_identity.current.account_id}\\.dkr\\.ecr\\.${var.aws_region}\\.amazonaws\\.com/[^@]+@sha256:[0-9a-f]{64}$", image))
         ])
       )
-      error_message = "Read-only candidate requires separately reviewed same-account ECR wrapper image digests in an isolated dev sandbox."
+      error_message = "Read-only candidate requires a distinct protected account ID, dev sandbox and reviewed same-account ECR wrapper image digests."
     }
   }
 

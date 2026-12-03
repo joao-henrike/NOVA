@@ -760,3 +760,9 @@ variable "monitoring_readonly_candidate" {
   type        = bool
   default     = false
 }
+
+variable "monitoring_protected_account_id" {
+  description = "Explicit protected operational account ID; must differ from the selected sandbox account when testing read-only monitoring."
+  type        = string
+  default     = ""
+}

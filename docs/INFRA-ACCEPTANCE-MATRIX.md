@@ -76,3 +76,6 @@ Round 20 offline run 47191410543: 99/99 Python, HTTPS 4/4, ownership 10/10. Stan
 
 ## Post-round 21 — hardening closure work
 Round 21 CI 101/101 Python and Docker read-only candidate PASS. Checkov remains 392/1/11. Added explicit image VOLUME declarations, wrapper build and mount contract checks, optional ECS profile with exact volume paths and same-account digest guard. Existing profile unchanged. No live Fargate proof or scanner closure.
+
+## Final offline closure
+Prior CI 47192757797 Checkov 393/0/11, Trivy/Gitleaks and wrapper candidate PASS; stale mock contract failed. Offline 103/103, HTTPS 4/4, ownership 10/10. Updated snapshot mock and negative scenarios, separate protected-account candidate guard. Final CI must be checked independently. AWS runtime verification and unresolved implementations explicitly remain open; see AWS-REAL-ACCEPTANCE.md.
