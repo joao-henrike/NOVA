@@ -52,14 +52,23 @@ require_command aws
 require_command jq
 require_command terraform
 require_command git
+require_command python3
+require_command flock
 [[ "$(git branch --show-current)" == "main" || "$(git branch --show-current)" == "TESTE1" ]] || fail "Full infrastructure controls are only allowed from main or TESTE1."
 actual_account="$(aws sts get-caller-identity --query Account --output text --region "$AWS_REGION")"
 [[ "$actual_account" == "$EXPECTED_AWS_ACCOUNT_ID" ]] || fail "AWS account mismatch: expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account."
 
+bash "$ROOT_DIR/scripts/bind-deployment-scope.sh"
 mkdir -p "$SECRET_DIR" "$OPS_DATA_DIR" "$PLUGIN_CACHE_DIR"
 chmod 700 "$SECRET_DIR" "$OPS_DATA_DIR" "$PLUGIN_CACHE_DIR"
 printf 'plugin_cache_dir = "%s"\n' "$PLUGIN_CACHE_DIR" > "$TF_CLI_CONFIG_FILE"
 chmod 600 "$TF_CLI_CONFIG_FILE"
+# Local exclusion only; other operators and CI must be frozen separately.
+exec 9>"$SECRET_DIR/infrastructure-ops.lock"
+flock -n 9 || fail "Another local infrastructure operation is running."
+JOURNAL="$SECRET_DIR/infrastructure-ops-$EXPECTED_AWS_ACCOUNT_ID.log"
+phase() { printf "%s\t%s\t%s\n" "$(date -u +%FT%TZ)" "$1" "$2" >> "$JOURNAL"; }
+trap 'rc=$?; if (( rc != 0 )); then phase "${MODE:-unknown}" "FAILED_EXIT_$rc"; fi' EXIT
 
 load_runtime_variables() {
   local grafana_file="$SECRET_DIR/grafana-admin-password"
@@ -100,7 +109,9 @@ initialize_terraform() {
 }
 
 plan_scope_is_safe() {
-  local mode="$1" plan_json="$2" bad="$SECRET_DIR/terraform-ops-rejections.txt"
+  local mode="$1" plan_json="$2" bad="$SECRET_DIR/terraform-ops-rejections.txt" changes
+  jq -e '(.resource_changes | type == "array") and (.errored != true) and (.complete != false) and all(.resource_changes[]; (.address | type == "string") and (.change.actions | type == "array"))' "$plan_json" >/dev/null || fail "Incomplete or invalid Terraform plan JSON."
+  changes="$(jq -r '.resource_changes[] | select(.mode == "managed") | select(.change.actions != ["no-op"]) | [.address, (.change.actions | join(","))] | @tsv' "$plan_json")" || fail "Cannot parse plan changes."
   : > "$bad"
   while IFS=$'\t' read -r address actions; do
     [[ -n "$address" ]] || continue
@@ -119,7 +130,7 @@ plan_scope_is_safe() {
     if [[ "$mode" == shutdown && ",$actions," == *,create,* ]]; then printf 'Create during shutdown: %s (%s)\n' "$address" "$actions" >> "$bad"; fi
     if [[ "$mode" == resume && ",$actions," == *,delete,* ]]; then printf 'Delete during resume: %s (%s)\n' "$address" "$actions" >> "$bad"; fi
     if [[ ",$actions," == *,delete,* && "$address" =~ ^aws_ecs_service\. ]]; then printf 'ECS service deletion is forbidden: %s\n' "$address" >> "$bad"; fi
-  done < <(jq -r '.resource_changes[]? | select(.change.actions != ["no-op"]) | [.address, (.change.actions | join(","))] | @tsv' "$plan_json")
+  done <<< "$changes"
   [[ ! -s "$bad" ]] || { cat "$bad" >&2; fail "Terraform plan exceeded the NOVA Ops allowlist. No apply performed."; }
 }
 
@@ -149,7 +160,8 @@ create_and_review_plan() {
   plan_scope_is_safe "$mode" "$plan_json"
   printf '\nChanges in the guarded Terraform plan:\n'
   jq -r '.resource_changes[]? | select(.change.actions != ["no-op"]) | "  \(.address) => \(.change.actions | join(","))"' "$plan_json"
-  terraform show -no-color "$plan_file"
+  # Do not print raw plan contents, which can contain sensitive values.
+  printf "Private saved plan: %s\n" "$plan_file"
 }
 
 confirm_exact() {
@@ -206,6 +218,7 @@ stop_database_for_shutdown() {
   case "$state" in
     available) log "Stopping RDS instance $identifier"; aws rds stop-db-instance --db-instance-identifier "$identifier" --region "$AWS_REGION" >/dev/null ;;
     stopped) log "RDS instance $identifier is already stopped." ;;
+    stopping) log "RDS instance $identifier is already stopping." ;;
     *) fail "RDS instance $identifier is in state '$state'. Expected available or stopped." ;;
   esac
 }
@@ -214,7 +227,16 @@ wait_for_database_stopped() {
   state="$(database_state "$identifier")"
   [[ "$state" == stopped ]] && return
   log "Waiting for RDS instance $identifier to stop"
-  aws rds wait db-instance-stopped --db-instance-identifier "$identifier" --region "$AWS_REGION"
+  # AWS CLI has no portable db-instance-stopped waiter; poll a bounded interval.
+  for _ in $(seq 1 120); do
+    state="$(database_state "$identifier")"
+    case "$state" in
+      stopped) return 0 ;;
+      stopping) sleep 15 ;;
+      *) fail "Unexpected RDS state while stopping: $identifier ($state)" ;;
+    esac
+  done
+  fail "Timed out waiting for RDS stop: $identifier"
 }
 start_database_for_resume() {
   local identifier="$1" state
@@ -256,15 +278,22 @@ shutdown() {
   load_runtime_variables
   initialize_terraform
   create_and_review_plan shutdown
-  confirm_exact "SHUTDOWN ${PROJECT_NAME}-${ENVIRONMENT}"
+  if [[ "${PREVIEW_ONLY:-false}" == true ]]; then phase shutdown PREVIEW; return; fi
+  confirm_exact "SHUTDOWN ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
+  phase shutdown APPROVED
   stop_all_workloads
+  phase shutdown WORKLOADS_STOPPED
   stop_database_for_shutdown "$APP_DB"
   stop_database_for_shutdown "$MONITORING_DB"
   wait_for_database_stopped "$APP_DB"
   wait_for_database_stopped "$MONITORING_DB"
+  phase shutdown DATABASES_STOPPED
   create_and_review_plan shutdown
+  confirm_exact "APPLY SHUTDOWN ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
   log "Applying the reviewed infrastructure shutdown plan"
   terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-shutdown.tfplan"
+  phase shutdown NETWORK_APPLIED
+  phase shutdown COMPLETE
   log "NOVA infrastructure shutdown completed"
   printf '\nRemoved: ECS running tasks, public ALB/listeners/target groups, per-AZ NAT Gateways and their public IPv4 allocations.\n'
   printf 'Preserved: VPC/subnets/route tables, RDS data (instances stopped), ECR/images, secrets, logs, snapshots, and remote S3 state.\n'
@@ -274,27 +303,42 @@ resume() {
   load_runtime_variables
   initialize_terraform
   create_and_review_plan resume
-  confirm_exact "RESUME ${PROJECT_NAME}-${ENVIRONMENT}"
+  if [[ "${PREVIEW_ONLY:-false}" == true ]]; then phase resume PREVIEW; return; fi
+  confirm_exact "RESUME ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
+  phase resume APPROVED
   log "Recreating NAT Gateways, public IPv4 addresses, ALB, listeners, and target groups"
   terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-resume.tfplan"
+  phase resume NETWORK_APPLIED
   start_database_for_resume "$APP_DB"
   start_database_for_resume "$MONITORING_DB"
   wait_for_database_available "$APP_DB"
   wait_for_database_available "$MONITORING_DB"
+  phase resume DATABASES_AVAILABLE
   start_all_workloads
+  phase resume WORKLOADS_STARTED
   local app_url grafana_url
   app_url="$(terraform output -raw alb_application_url)"
   grafana_url="$(terraform output -raw grafana_url)"
+  bash "$ROOT_DIR/scripts/nova-healthcheck.sh"
+  phase resume COMPLETE
   log "NOVA environment restored"
   printf '\nApplication: %s\n' "$app_url"
   printf 'Grafana:     %s\n' "$grafana_url"
   printf '\nVerify current state with: make ops ACTION=overview\n'
 }
 main() {
-  case "${1:-}" in
+  MODE="${1:-}"
+  PREVIEW_ONLY=false
+  case "${2:-}" in
+    "") ;;
+    --preview) PREVIEW_ONLY=true ;;
+    *) fail "Unknown option" ;;
+  esac
+  [[ $# -le 2 ]] || fail "Too many arguments"
+  case "$MODE" in
     shutdown) shutdown ;;
     resume) resume ;;
-    *) printf 'Usage: %s shutdown|resume\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s shutdown|resume [--preview]\n' "$0" >&2; exit 2 ;;
   esac
 }
 main "$@"

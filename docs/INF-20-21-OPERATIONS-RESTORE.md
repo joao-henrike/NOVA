@@ -1,0 +1,22 @@
+# INF-20 / INF-21 — Shutdown, resume and snapshot restoration
+
+Code changes only. No AWS shutdown, restore or teardown performed.
+
+## INF-20
+
+The existing full infrastructure controller now binds its local cache to the selected account, takes a local exclusive flock, validates plan JSON before inspecting changes, keeps plans private, writes phase markers, and supports read-only infrastructure previews (Terraform may acquire its normal state lock). Run previews using the selected, verified deployment workspace:
+
+- make ops-shutdown-preview
+- make ops-resume-preview
+
+The actual shutdown requires account-bound approval before stopping workloads and another approval for the freshly generated network plan. The controller waits for ECS zero tasks and uses a bounded polling loop for RDS stopping. Resume checks database availability before starting workloads and runs the operational health audit before recording completion. Review the private plan attributes before each approval. The log is local evidence, not an automatic rollback or distributed lock. Freeze other operators/CI before the operation. A failed intermediate phase may leave services stopped; inspect live resources and create a fresh reviewed plan before resuming. Do not blindly replay old saved plans. Existing cache from an unbound checkout is refused; migrate only after verifying its account and source.
+
+Stopping RDS does not eliminate storage/backup charges; it restarts automatically after seven days. ALB recreation changes its DNS name; HTTPS deployments require updating the authorized DNS mapping before public acceptance. Preserve the original image tags and credentials and review desired capacity; current resume uses configured counts, not a historical autoscaling snapshot.
+
+## INF-21
+
+Pre-destroy snapshots now verify exact source DbiResourceId, manual snapshot type, encryption and available state before proceeding. Existing destroy logic retains them. Missing DBs are explicitly reported; their absence is not a backup. Snapshot retention and restore costs need approval.
+
+A separate read-only restore reviewer verifies account, snapshot, distinct isolated VPC, approved sandbox tags, empty ingress and unique target name. It produces review JSON and never calls restore/delete. Create the isolated sandbox network and budget separately during later acceptance. Do not restore over the active DB. A real restore executor, database-level schema/data checks using authorized access, RTO/RPO measurement, and controlled sandbox cleanup remain required. A successful snapshot inventory does not prove recoverability.
+
+Before merging, run offline tests and review the known Checkov monitoring filesystem issue. Before live testing, make a durable backup of the current deployment metadata, verify budget and explicit authorization, then use a disposable sandbox rather than the operational NOVA.

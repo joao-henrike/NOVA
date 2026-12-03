@@ -154,3 +154,10 @@ infra-audit:
 .PHONY: state-recovery-review
 state-recovery-review:
 	python3 scripts/nova_state_recovery.py --account "$(ACCOUNT)" --backup-dir "$(BACKUP_DIR)"
+
+.PHONY: ops-shutdown-preview ops-resume-preview
+ops-shutdown-preview:
+	bash scripts/nova-ops-infrastructure.sh shutdown --preview
+
+ops-resume-preview:
+	bash scripts/nova-ops-infrastructure.sh resume --preview
