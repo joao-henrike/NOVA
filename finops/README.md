@@ -92,8 +92,14 @@ Ou: `export NOVA_FINOPS_CALCULATOR_ID=SEU_ID_EXISTENTE` e execute `pricing --for
 - A região da consulta de preços é `us-east-1`, com localização do produto `US East (N. Virginia)`.
 - São usados preços públicos sob demanda (quando um SKU exato e unidade são confirmados); valores sem correspondência são **indisponíveis**, nunca inventados. Os exemplos com 4 e 6 tarefas são **cenários parciais** de 730 horas por mês, não garantias de cobrança.
 - A Pricing Calculator API é um serviço distinto da Price List API. A integração consulta estimativas **já criadas**; **não cria** workloads automaticamente, evitando operações de escrita ou cobrança inesperada por estimativa.
-- Há custos **não cobertos**, entre eles NAT, ALB/LCU, RDS storage/IOPS, transferência de dados, logs, IPv4, ECR e outros. Portanto, nenhum subtotal desta ferramenta deve ser apresentado como custo total da aplicação.
+- Há custos **não cobertos**, entre eles volume NAT, consumo ALB/LCU, RDS storage/IOPS, transferência de dados, logs, IPv4, ECR e outros. Portanto, nenhum subtotal desta ferramenta deve ser apresentado como custo total da aplicação.
 - A comparação com Cost Explorer só faz sentido para períodos e escopos equivalentes. Uma projeção de 730 horas não equivale a uma fatura acumulada de 30 dias.
 - `pricing` usa cache no SQLite por 24 horas. `pricing --force` força atualização e pode gerar novas consultas às APIs; `collect` e `watch` continuam independentes.
 
 Histórico antigo sem metadados de conta não é adotado automaticamente: conserve o arquivo original e use o novo banco isolado. Totais sem linhas de faturamento são `null` (indisponíveis), não US$ 0. O dashboard HTML já representa `null` como indisponível.
+
+## INF-33 — revisão de orçamento e cobertura
+
+`bash finops/run.sh budget-review --name NOME_EXISTENTE --max-usd VALOR_APROVADO` verifica um orçamento mensal COST em USD e alertas ACTUAL/FORECASTED com destinatários configurados. Não cria orçamentos, não imprime destinatários e não comprova entrega. IAM adicional: budgets:ViewBudget (verificar autorização das APIs de descrição). Revise filtros e confirmação dos destinatários; orçamento não é limite rígido de gastos.
+
+Os preços Fargate Linux usam usage types exatos x86/ARM; NAT e ALB usam SKUs específicos por hora. As taxas de processamento NAT e LCU são consultadas, porém o subtotal não assume volume de tráfego. Preços são consultados ao vivo somente na fase AWS. Cache de faturamento respeita a janela consultada, respostas vazias preservam histórico, e previsão usa somente dias completos observados no mês corrente. Dados antigos continuam sujeitos a revisão; confira billing_status e billing_refreshed_at. Use diretório privado 0700 para SQLite e backup consistente em armazenamento autorizado; coleta gerenciada durável e notificações reais continuam pendentes.

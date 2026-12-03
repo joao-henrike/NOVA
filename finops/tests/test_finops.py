@@ -52,10 +52,36 @@ class FinopsTests(unittest.TestCase):
     def test_hourly_billing_cache(self):
         with tempfile.TemporaryDirectory() as temp:
             db=f.storage(Path(temp)/"history.sqlite3")
-            with db: db.execute("INSERT INTO meta VALUES (?,?)",("billing_at",f.iso(f.now())))
+            with db:
+                db.execute("INSERT INTO meta VALUES (?,?)",("billing_at",f.iso(f.now())))
+                db.execute("INSERT INTO meta VALUES (?,?)",("billing_days","30"))
             with patch.object(f,"billing") as query:
                 self.assertEqual(f.refresh_billing(db,30),"cached")
                 query.assert_not_called()
+
+    def test_empty_refresh_keeps_history(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            with db:
+                db.execute("INSERT INTO cost VALUES (?,?,?,?,?)",(f.now().date().isoformat(),"account","ECS",2,1))
+            with patch.object(f,"billing",return_value=[]):
+                with self.assertRaises(RuntimeError): f.refresh_billing(db,30,True)
+            self.assertEqual(f.report(db)["account_billed_usd"],2)
+            db.close()
+
+    def test_forecast_current_month_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            with db:
+                db.executemany("INSERT INTO cost VALUES (?,?,?,?,?)",[
+                    ("2026-11-30","project_tagged","ECS",999,1),
+                    ("2026-12-01","project_tagged","ECS",2,1),
+                    ("2026-12-02","project_tagged","ECS",2,1)])
+            with patch.object(f,"now",return_value=dt.datetime(2026,12,3,tzinfo=dt.timezone.utc)):
+                summary=f.report(db,1)
+                self.assertEqual(summary["completed_day_average_usd"],2)
+                self.assertEqual(summary["month_forecast_usd"],62)
+            db.close()
 
     def test_official_pricing_visible_in_summary(self):
         with tempfile.TemporaryDirectory() as temp:
