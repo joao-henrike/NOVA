@@ -9,6 +9,11 @@ on:
       - "scripts/configure-account.sh"
       - "scripts/bind-deployment-scope.sh"
       - "scripts/*ci-aws-config.sh"
+      - "scripts/*https*"
+      - "scripts/nova-healthcheck.sh"
+      - "ecs.tf"
+      - "monitoring.tf"
+      - "moved.tf"
       - ".github/workflows/deploy-dev.yml"
       - ".github/workflows/rebuild-dev.yml"
       - ".github/workflows/finops-unit-tests.yml"
@@ -19,6 +24,11 @@ on:
       - "scripts/configure-account.sh"
       - "scripts/bind-deployment-scope.sh"
       - "scripts/*ci-aws-config.sh"
+      - "scripts/*https*"
+      - "scripts/nova-healthcheck.sh"
+      - "ecs.tf"
+      - "monitoring.tf"
+      - "moved.tf"
       - ".github/workflows/deploy-dev.yml"
       - ".github/workflows/rebuild-dev.yml"
       - ".github/workflows/finops-unit-tests.yml"
@@ -46,3 +56,7 @@ jobs:
         run: python3 -m unittest discover -s finops/tests -v
       - name: CI AWS scope contract (offline)
         run: bash scripts/test-ci-aws-config.sh
+      - name: HTTPS contracts (offline)
+        run: |
+          bash -n scripts/nova-healthcheck.sh scripts/verify-public-https.sh
+          python3 -m unittest discover -s finops/tests -p 'test_https_contract.py' -v

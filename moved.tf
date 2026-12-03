@@ -64,3 +64,9 @@ moved {
   from = aws_vpc_security_group_ingress_rule.monitoring_from_alb
   to   = aws_vpc_security_group_ingress_rule.monitoring_from_alb[0]
 }
+
+# Earlier HTTPS configurations used a separate resource for the same port.
+moved {
+  from = aws_lb_listener.http_redirect[0]
+  to   = aws_lb_listener.http[0]
+}

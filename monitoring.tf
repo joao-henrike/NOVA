@@ -569,7 +569,11 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "GF_DATABASE_MAX_IDLE_CONN", value = "5" },
         {
           name  = "GF_SERVER_ROOT_URL"
-          value = "%(protocol)s://%(domain)s/grafana/"
+          value = var.acm_certificate_arn != "" ? "https://${var.alb_domain_name}/grafana/" : "%(protocol)s://%(domain)s/grafana/"
+        },
+        {
+          name  = "GF_SECURITY_COOKIE_SECURE"
+          value = tostring(var.acm_certificate_arn != "")
         },
         {
           name  = "GF_SERVER_SERVE_FROM_SUB_PATH"

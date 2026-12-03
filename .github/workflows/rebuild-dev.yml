@@ -41,6 +41,8 @@ jobs:
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       NOVA_CI_ROLE_ARN: ${{ vars.AWS_REBUILD_ROLE_ARN }}
       NOVA_CI_MODE: rebuild
+      TF_VAR_acm_certificate_arn: ${{ vars.NOVA_ACM_CERTIFICATE_ARN }}
+      TF_VAR_alb_domain_name: ${{ vars.NOVA_ALB_DOMAIN_NAME }}
 
     steps:
       - name: Require separately authorized rebuild readiness

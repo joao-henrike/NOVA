@@ -44,6 +44,8 @@ jobs:
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       NOVA_CI_ROLE_ARN: ${{ vars.AWS_CD_ROLE_ARN }}
       NOVA_CI_MODE: cd
+      TF_VAR_acm_certificate_arn: ${{ vars.NOVA_ACM_CERTIFICATE_ARN }}
+      TF_VAR_alb_domain_name: ${{ vars.NOVA_ALB_DOMAIN_NAME }}
       DATABASE_URL: postgresql+psycopg://cloudstart_admin:postgres-extreme-ci-only@127.0.0.1:5432/cloudstart
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"

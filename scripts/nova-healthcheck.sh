@@ -111,7 +111,7 @@ for item in 'frontend:2' 'backend:2' 'monitoring:1'; do
       warn "Task $name/$task_id" "RUNNING / health=$task_health"
     fi
   done < <(jq -r '.tasks[]? | [(.taskArn|split("/")[-1]|.[0:12]),.lastStatus,(.healthStatus//"UNKNOWN")] | @tsv' <<<"$tasks_json")
-  while IFS=
+  while IFS=$'\t' read -r c_name c_status c_health c_exit; do
     [[ -n "$c_name" ]] || continue
     configured=0
     if [[ -n "$taskdef_json" ]] && jq -e --arg c "$c_name" '.taskDefinition.containerDefinitions[]? | select(.name==$c and .healthCheck != null)' <<<"$taskdef_json" >/dev/null 2>&1; then configured=1; fi
@@ -175,12 +175,27 @@ for item in 'frontend:2' 'backend:2' 'grafana:1'; do
 done
 
 section 'TESTES HTTP PUBLICOS'
+PUBLIC_URL="http://$ALB_DNS"
+if [[ -n "${listeners:-}" ]] && jq -e '.Listeners[]? | select(.Protocol=="HTTPS" and .Port==443)' <<<"$listeners" >/dev/null 2>&1; then
+  if [[ "${TF_VAR_alb_domain_name:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]]; then
+    PUBLIC_URL="https://$TF_VAR_alb_domain_name"
+    if bash "$ROOT_DIR/scripts/verify-public-https.sh" "$ALB_DNS" "$TF_VAR_alb_domain_name"; then
+      ok 'HTTPS public verification' 'Redirect, trusted TLS and endpoints passed'
+    else
+      bad 'HTTPS public verification' 'Redirect, TLS or endpoint failed'
+    fi
+  else
+    bad 'HTTPS configuration' 'Set TF_VAR_alb_domain_name to the reviewed hostname'
+    PUBLIC_URL=''
+  fi
+fi
 http_check() {
   local label="$1" path="$2" valid="$3" code body
   [[ -n "$ALB_DNS" ]] || { bad "$label" 'ALB sem DNS'; return; }
   # Only curl a trusted DNS returned from the exact named ALB.
   if [[ ! "$ALB_DNS" =~ ^[A-Za-z0-9.-]+\.elb\.amazonaws\.com$ ]]; then bad "$label" 'DNS de ALB inesperado'; return; fi
-  code="$(curl -sS --connect-timeout 4 --max-time 12 -o /dev/null -w '%{http_code}' "http://${ALB_DNS}${path}" 2>/dev/null)" || code='000'
+  [[ -n "$PUBLIC_URL" ]] || { bad "$label" "Public hostname missing"; return; }
+  code="$(curl -sS --connect-timeout 4 --max-time 12 -o /dev/null -w '%{http_code}' "$PUBLIC_URL$path" 2>/dev/null)" || code='000'
   case ",$valid," in *",$code,"*) ok "$label" "HTTP $code $path";; *) bad "$label" "HTTP $code $path (esperado $valid)";; esac
 }
 http_check 'Frontend /' '/' '200'
