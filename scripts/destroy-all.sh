@@ -8,7 +8,8 @@ umask 077
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
-CONFIG_ENV="$ROOT_DIR/config/dev.env"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$CONFIG_ENV"
 [[ -f "$CONFIG_ENV" ]] || { echo "Missing $CONFIG_ENV" >&2; exit 2; }
 # shellcheck disable=SC1091
 source "$CONFIG_ENV"

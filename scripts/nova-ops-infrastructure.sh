@@ -3,7 +3,8 @@ set -Eeuo pipefail
 umask 077
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
-CONFIG_ENV="$ROOT_DIR/config/dev.env"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$CONFIG_ENV"
 TFVARS_FILE="$ROOT_DIR/config/dev.tfvars"
 SECRET_DIR="$ROOT_DIR/.deploy"
 TOOLS_BIN="$ROOT_DIR/.tools/bin"

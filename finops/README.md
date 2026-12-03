@@ -2,7 +2,7 @@
 
 Sistema independente, em Python/Bash, com Cost Explorer, CloudWatch, ECS, RDS, NAT, ALB, Logs, histórico SQLite, API e dashboard HTML local.
 
-**Escopo:** conta AWS `996560371158`, região `us-east-1`, projeto `cloudstart/dev`.
+**Escopo:** conta configurada em `config/dev.env` ou no arquivo local indicado por `NOVA_CONFIG_ENV`, região `us-east-1`, projeto `cloudstart/dev`. A identidade STS precisa corresponder à conta configurada. Não exporte chaves de acesso manualmente.
 
 ## Dados reais vs estimados
 
@@ -42,7 +42,7 @@ Exportação CSV:
 bash finops/run.sh export --days 90 --file "$HOME/nova-costs.csv"
 ```
 
-O histórico fica em `.deploy/finops/data.sqlite3`, pasta protegida por permissões Unix. Pode ser perdido se o ambiente CloudShell for descartado; copie-o com segurança ou planeje armazenamento durável.
+O histórico fica em `.deploy/finops/<account>/<region>/data.sqlite3`, pasta protegida por permissões Unix. Pode ser perdido se o ambiente CloudShell for descartado; copie-o com segurança ou planeje armazenamento durável.
 
 ## Permissões mínimas (somente leitura)
 
@@ -95,3 +95,5 @@ Ou: `export NOVA_FINOPS_CALCULATOR_ID=SEU_ID_EXISTENTE` e execute `pricing --for
 - Há custos **não cobertos**, entre eles NAT, ALB/LCU, RDS storage/IOPS, transferência de dados, logs, IPv4, ECR e outros. Portanto, nenhum subtotal desta ferramenta deve ser apresentado como custo total da aplicação.
 - A comparação com Cost Explorer só faz sentido para períodos e escopos equivalentes. Uma projeção de 730 horas não equivale a uma fatura acumulada de 30 dias.
 - `pricing` usa cache no SQLite por 24 horas. `pricing --force` força atualização e pode gerar novas consultas às APIs; `collect` e `watch` continuam independentes.
+
+Histórico antigo sem metadados de conta não é adotado automaticamente: conserve o arquivo original e use o novo banco isolado. Totais sem linhas de faturamento são `null` (indisponíveis), não US$ 0. O dashboard HTML já representa `null` como indisponível.

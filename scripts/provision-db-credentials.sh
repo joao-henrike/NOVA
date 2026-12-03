@@ -3,7 +3,8 @@ set -euo pipefail
 umask 077
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CONFIG_ENV="$ROOT_DIR/config/dev.env"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$CONFIG_ENV"
 SECRET_DIR="$ROOT_DIR/.deploy"
 ARN_ENV_FILE="$SECRET_DIR/db-secret-arns.env"
 

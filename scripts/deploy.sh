@@ -4,7 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-CONFIG_ENV="$ROOT_DIR/config/dev.env"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$CONFIG_ENV"
 TFVARS_FILE="$ROOT_DIR/config/dev.tfvars"
 SECRET_DIR="$ROOT_DIR/.deploy"
 SECRET_FILE="$SECRET_DIR/grafana-admin-password"
@@ -20,6 +21,8 @@ set -a
 # shellcheck disable=SC1090
 source "$CONFIG_ENV"
 set +a
+export AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
+[[ "$AWS_REGION" == "us-east-1" ]] || { echo "Only us-east-1 is supported by config/dev.tfvars" >&2; exit 1; }
 
 export PATH="$TOOLS_BIN:$PATH"
 export TF_DATA_DIR

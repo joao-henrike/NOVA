@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TFVARS="$ROOT_DIR/config/dev.tfvars"
-ENVFILE="$ROOT_DIR/config/dev.env"
+ENVFILE="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$ENVFILE"
 read_value() {
   local file="$1" key="$2" fallback="$3" value=""
   if [[ "$file" == *.tfvars ]]; then
@@ -15,11 +16,12 @@ read_value() {
 PROJECT="$(read_value "$TFVARS" project_name cloudstart)"
 ENVIRONMENT="$(read_value "$TFVARS" environment dev)"
 REGION="${NOVA_AWS_REGION:-$(read_value "$ENVFILE" AWS_REGION us-east-1)}"
-EXPECTED_ACCOUNT="${NOVA_EXPECTED_ACCOUNT_ID:-$(read_value "$ENVFILE" EXPECTED_AWS_ACCOUNT_ID 760396521507)}"
+EXPECTED_ACCOUNT="${NOVA_EXPECTED_ACCOUNT_ID:-$(read_value "$ENVFILE" EXPECTED_AWS_ACCOUNT_ID "")}"
 CLUSTER="${PROJECT}-${ENVIRONMENT}-cluster"
 require() { command -v "$1" >/dev/null 2>&1 || { echo "Missing command: $1" >&2; exit 1; }; }
 preflight() {
   require aws
+  [[ "$EXPECTED_ACCOUNT" =~ ^[0-9]{12}$ ]] || { echo "Missing or invalid configured AWS account" >&2; exit 1; }
   local current
   current="$(aws sts get-caller-identity --query Account --output text --region "$REGION")"
   [[ "$current" == "$EXPECTED_ACCOUNT" ]] || { echo "Wrong AWS account: expected $EXPECTED_ACCOUNT, got $current" >&2; exit 1; }

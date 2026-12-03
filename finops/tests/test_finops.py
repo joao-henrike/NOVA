@@ -67,6 +67,32 @@ class FinopsTests(unittest.TestCase):
             self.assertEqual(f.report(db)["official_pricing"]["source"],data["source"])
             db.close()
 
+    def test_missing_billing_is_not_zero(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            summary=f.report(db)
+            self.assertIsNone(summary["account_billed_usd"])
+            self.assertIsNone(summary["project_tagged_billed_usd"])
+            db.close()
+
+    def test_account_scoped_database(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            f.bind_account(db, "111111111111", "us-east-1")
+            f.bind_account(db, "111111111111", "us-east-1")
+            with self.assertRaisesRegex(RuntimeError, "another or unverified account"):
+                f.bind_account(db, "222222222222", "us-east-1")
+            db.close()
+
+    def test_unverified_history_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            with db:
+                db.execute("INSERT INTO meta VALUES (?,?)", ("billing_at", f.iso(f.now())))
+            with self.assertRaisesRegex(RuntimeError, "unverified"):
+                f.bind_account(db)
+            db.close()
+
     def test_no_metric_points_not_zero(self):
         with patch.object(f,"aws",return_value={"Datapoints":[]}):
             self.assertIsNone(f.metric("AWS/ECS","CPUUtilization",{}))

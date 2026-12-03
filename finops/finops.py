@@ -15,15 +15,18 @@ from urllib.parse import urlparse
 # Also support importlib-based unit tests launched from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pricing
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from nova_config import load_config
 
-REGION = "us-east-1"
-ACCOUNT = "996560371158"
+CONFIG = load_config()
+REGION = CONFIG["AWS_REGION"]
+ACCOUNT = CONFIG["EXPECTED_AWS_ACCOUNT_ID"]
 PREFIX = "cloudstart-dev"
 CLUSTER = PREFIX + "-cluster"
 SERVICES = ("frontend", "backend", "monitoring")
 GROUPS = tuple("/ecs/" + PREFIX + "/" + s for s in SERVICES)
 ROOT = Path(__file__).resolve().parent
-DB = ROOT.parent / ".deploy" / "finops" / "data.sqlite3"
+DB = ROOT.parent / ".deploy" / "finops" / ACCOUNT / REGION / "data.sqlite3"
 
 def now():
     return dt.datetime.now(dt.timezone.utc)
@@ -67,6 +70,18 @@ def storage(path):
     db.execute("""CREATE TABLE IF NOT EXISTS pricing_snapshots(
          at TEXT PRIMARY KEY, payload TEXT NOT NULL)""")
     return db
+
+def bind_account(db, account=ACCOUNT, region=REGION):
+    scope = account + ":" + region
+    previous = meta(db, "account_scope")
+    if previous == scope:
+        return
+    if previous or any(db.execute("SELECT 1 FROM " + table + " LIMIT 1").fetchone()
+                       for table in ("cost", "samples", "pricing_snapshots", "meta")):
+        raise RuntimeError("Database belongs to another or unverified account; use a fresh account-scoped database")
+    with db:
+        db.execute("INSERT INTO meta VALUES (?,?)", ("account_scope", scope))
+
 
 def meta(db,key):
     row=db.execute("SELECT value FROM meta WHERE key=?",(key,)).fetchone()
@@ -273,8 +288,8 @@ def report(db,days=30):
     return {
       "timestamp_utc":iso(now()),"period_days":days,"currency":"USD","billing_metric":"UnblendedCost",
       "billing_refreshed_at":meta(db,"billing_at"),
-      "account_billed_usd":round(sum(x["usd"] for x in account),4),
-      "project_tagged_billed_usd":round(sum(x["usd"] for x in project),4),
+      "account_billed_usd":round(sum(x["usd"] for x in account),4) if account else None,
+      "project_tagged_billed_usd":round(sum(x["usd"] for x in project),4) if project else None,
       "completed_day_average_usd":round(avg,4) if avg is not None else None,
       "month_forecast_usd":forecast,
       "forecast_formula":"project-tagged MTD + avg completed day * days remaining; illustrative",
@@ -336,7 +351,10 @@ def main():
     if args.action=="watch" and args.interval<300:p.error("interval must be >=300s")
     if args.action=="serve" and not 1024<=args.port<=65535:p.error("invalid port")
     try:
+        if args.action in ("collect", "watch", "pricing"):
+            guard()
         db=storage(args.db)
+        bind_account(db)
         if args.action=="collect":
             print(json.dumps(collect(db,args.days,args.logs,args.force_billing),indent=2))
         elif args.action=="report":
