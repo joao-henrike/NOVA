@@ -179,3 +179,7 @@ production-review-test:
 .PHONY: state-recovery-local-test
 state-recovery-local-test:
 	python3 -m unittest discover -s finops/tests -p test_state_recovery_local.py -v
+
+.PHONY: rds-restore-executor-test
+rds-restore-executor-test:
+	python3 -m unittest discover -s finops/tests -p test_rds_restore_executor.py -v

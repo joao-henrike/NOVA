@@ -52,3 +52,6 @@ Round 13 standard CI 47169689823: Checkov 388 passed / 1 failed / 11 skipped. CK
 
 ## Monitoring reliability follow-up (between rounds 14 and 15)
 User's live diagnostic confirms Grafana healthy, database OK, one invalid password event followed by successful admin datasource access, twelve error-free collector cycles and incomplete coverage. See [monitoring reliability](MONITORING-RELIABILITY-2026-12-03.md). Adds structured coverage/freshness, independent alarms and recent verification. No live apply or assertion of complete MON acceptance. Round 14 offline CI confirmed 64/64 tests. Checkov and candidate compatibility remain outstanding.
+
+## Round 15 addendum
+Added explicitly approved sandbox RDS restore request with preview hash and revalidation; data checks and live acceptance remain pending. Explicit Grafana cross-zone and independent per-address public probe added. No AWS writes. Previous monitoring follow-up CI: offline passed, Terraform/Compose/backend/CodeQL/workflow/build passed, monitoring compatibility and Checkov failed.

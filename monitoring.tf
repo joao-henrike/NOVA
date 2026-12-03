@@ -155,6 +155,8 @@ resource "aws_secretsmanager_secret_version" "grafana_admin" {
 resource "aws_lb_target_group" "grafana" {
   count = var.enable_public_alb ? 1 : 0
 
+  load_balancing_cross_zone_enabled = "true"
+
   name        = substr("${local.name}-grafana-tg", 0, 32)
   port        = var.grafana_container_port
   protocol    = "HTTP"
