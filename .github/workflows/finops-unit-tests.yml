@@ -5,10 +5,22 @@ on:
     branches: [main, Joao]
     paths:
       - "finops/**"
+      - "scripts/nova_config.py"
+      - "scripts/configure-account.sh"
+      - "scripts/bind-deployment-scope.sh"
+      - "scripts/*ci-aws-config.sh"
+      - ".github/workflows/deploy-dev.yml"
+      - ".github/workflows/rebuild-dev.yml"
       - ".github/workflows/finops-unit-tests.yml"
   pull_request:
     paths:
       - "finops/**"
+      - "scripts/nova_config.py"
+      - "scripts/configure-account.sh"
+      - "scripts/bind-deployment-scope.sh"
+      - "scripts/*ci-aws-config.sh"
+      - ".github/workflows/deploy-dev.yml"
+      - ".github/workflows/rebuild-dev.yml"
       - ".github/workflows/finops-unit-tests.yml"
   workflow_dispatch:
 
@@ -32,3 +44,5 @@ jobs:
           bash -n finops/run.sh
       - name: Offline AWS API mock tests
         run: python3 -m unittest discover -s finops/tests -v
+      - name: CI AWS scope contract (offline)
+        run: bash scripts/test-ci-aws-config.sh

@@ -7,7 +7,6 @@ variable "aws_region" {
 variable "expected_account_id" {
   description = "AWS account ID that owns the CloudStart development stack."
   type        = string
-  default     = "760396521507"
 
   validation {
     condition     = can(regex("^[0-9]{12}$", var.expected_account_id))
@@ -30,7 +29,6 @@ variable "environment" {
 variable "state_bucket_name" {
   description = "Existing protected S3 bucket used by the root Terraform state."
   type        = string
-  default     = "cloudstart-nova-terraform-state-760396521507"
 }
 
 variable "state_key" {

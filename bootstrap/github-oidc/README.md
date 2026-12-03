@@ -11,7 +11,7 @@ The role trusts only:
 - Immutable GitHub repository ID: `1393500090`
 - GitHub Environment: `development`
 - OIDC audience: `sts.amazonaws.com`
-- AWS account: `760396521507`
+- AWS account: the explicitly selected AWS account
 
 The trusted subject is:
 
@@ -43,7 +43,7 @@ It does **not** grant general administrator access, broad RDS/VPC/ALB mutation, 
 
 ## One-time apply
 
-Use an AWS CLI identity already authorized to create IAM OIDC providers and IAM roles in account `760396521507`. Do not paste AWS access keys or session tokens into GitHub or this repository.
+Use an AWS CLI identity already authorized to create IAM OIDC providers and IAM roles in account the explicitly selected AWS account. Do not paste AWS access keys or session tokens into GitHub or this repository.
 
 From the repository root, run:
 
@@ -54,15 +54,9 @@ bash scripts/bootstrap-github-oidc-role.sh CREATE_GITHUB_OIDC_ROLE
 
 The script verifies the AWS account, initializes and validates this stack, and looks for an existing GitHub OIDC provider. If one exists, it reads the provider and reuses its ARN as a Terraform data source; it does not import, update, or retag a shared provider. It creates the provider only if absent. It then displays the exact role plan and requires the explicit confirmation phrase before applying.
 
-After the apply, the script publishes the repository Actions variable automatically when `gh` is installed, authenticated to GitHub, and has repository Variables write permission. It does not overwrite a different existing value automatically. Otherwise, it prints the exact command to use:
+Before running the script, generate the account-specific metadata with `make account-config ACCOUNT=<12-digit-account-id>` and export the printed NOVA_CONFIG_ENV. The script checks STS and bucket ownership, keeps account-specific local state under .deploy/oidc-<account>, rejects any plan containing deletions, and requires a second account-bound interactive approval. Preserve this state securely outside ephemeral CloudShell storage. Existing legacy bootstrap state requires manual reviewed migration.
 
-```bash
-gh variable set AWS_CD_ROLE_ARN \
-  --repo joao-henrike/NOVA \
-  --body "$(terraform -chdir=bootstrap/github-oidc output -raw github_actions_cd_role_arn)"
-```
-
-Verify the result with `gh variable get AWS_CD_ROLE_ARN --repo joao-henrike/NOVA`. This value is a repository variable, not a secret. Do not put it in a tracked file.
+After applying, set the three printed non-secret variables in the development Environment. The script never updates GitHub settings automatically. See [CI account scope](../../docs/CI-AWS-ACCOUNT-SCOPE.md).
 
 Also verify that the GitHub Environment `development` allows deployment from branch `Joao` only and contains the `GRAFANA_ADMIN_PASSWORD` environment secret.
 

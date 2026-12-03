@@ -4,10 +4,14 @@ umask 077
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 STACK_DIR="$ROOT_DIR/bootstrap/github-oidc"
-DEPLOY_DIR="$ROOT_DIR/.deploy"
-PLAN_FILE="$DEPLOY_DIR/github-oidc-role.tfplan"
-TF_DATA_DIR="$DEPLOY_DIR/github-oidc-terraform-data"
-EXPECTED_AWS_ACCOUNT_ID="760396521507"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+[[ -f "$CONFIG_ENV" ]] || { echo "Missing account configuration" >&2; exit 2; }
+source "$CONFIG_ENV"
+[[ "${EXPECTED_AWS_ACCOUNT_ID:-}" =~ ^[0-9]{12}$ && "${AWS_REGION:-}" == us-east-1 ]] || exit 2
+[[ "${TF_STATE_BUCKET:-}" == "cloudstart-nova-terraform-state-$EXPECTED_AWS_ACCOUNT_ID" ]] || exit 2
+export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
+DEPLOY_DIR="$ROOT_DIR/.deploy/oidc-$EXPECTED_AWS_ACCOUNT_ID"
+TF_DATA_DIR="$DEPLOY_DIR/terraform-data"
 ROLE_NAME="cloudstart-nova-github-actions-cd"
 CONFIRMATION="${1:-}"
 
@@ -25,10 +29,22 @@ done
 actual_account="$(aws sts get-caller-identity --query Account --output text)"
 [ "$actual_account" = "$EXPECTED_AWS_ACCOUNT_ID" ] || fatal "AWS account mismatch: expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account."
 
+# Do not silently migrate or detach an existing local state.
+for legacy in "$STACK_DIR/terraform.tfstate" "$STACK_DIR/terraform.tfstate.backup"; do
+  [[ ! -e "$legacy" ]] || fatal "Legacy OIDC state exists; review and migrate it separately."
+done
 mkdir -p "$DEPLOY_DIR"
 chmod 700 "$DEPLOY_DIR"
 export TF_DATA_DIR
-TF_DATA_DIR="$TF_DATA_DIR"
+export TF_VAR_expected_account_id="$EXPECTED_AWS_ACCOUNT_ID"
+export TF_VAR_state_bucket_name="$TF_STATE_BUCKET"
+export TF_VAR_aws_region="$AWS_REGION"
+# Keep each account's state isolated. Do not put it in tracked files.
+STATE_FILE="$DEPLOY_DIR/terraform.tfstate"
+PLAN_DIR="$(mktemp -d "$DEPLOY_DIR/plan.XXXXXX")"
+trap 'rm -rf "$PLAN_DIR"' EXIT
+PLAN_FILE="$PLAN_DIR/role.tfplan"
+aws s3api get-bucket-location --bucket "$TF_STATE_BUCKET" --expected-bucket-owner "$EXPECTED_AWS_ACCOUNT_ID" --region "$AWS_REGION" >/dev/null
 
 echo "AWS account verified: $actual_account"
 echo "Initializing isolated GitHub OIDC bootstrap stack."
@@ -50,28 +66,19 @@ if len(matches) > 1:
 print(matches[0] if matches else "")
 ')"
 
-# The GitHub OIDC provider can be shared by other repositories and roles.
-# Reuse it as a read-only data source; never import/update its audiences or tags.
-if [ -n "$provider_arn" ]; then
-  TF_VAR_existing_github_oidc_provider_arn="$provider_arn"
-  export TF_VAR_existing_github_oidc_provider_arn
-  echo "Reusing existing GitHub OIDC provider without changing its audiences or tags."
+# Preserve ownership of a provider already managed by this account's state.
+# Reuse all other existing providers as read-only data sources.
+if [[ -f "$STATE_FILE" ]] && terraform -chdir="$STACK_DIR" state show -state="$STATE_FILE" 'aws_iam_openid_connect_provider.github[0]' >/dev/null 2>&1; then
+  unset TF_VAR_existing_github_oidc_provider_arn
+elif [ -n "$provider_arn" ]; then
+  [[ "$provider_arn" == "arn:aws:iam::$EXPECTED_AWS_ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com" ]] || fatal "Unexpected provider account"
+  export TF_VAR_existing_github_oidc_provider_arn="$provider_arn"
 else
   unset TF_VAR_existing_github_oidc_provider_arn
-  echo "No GitHub OIDC provider exists; Terraform will create one for this account."
 fi
 
-# Detach any provider imported by an older version of this bootstrap stack.
-# state rm only removes the management reference; it does not delete the IAM provider.
-for address in 'aws_iam_openid_connect_provider.github' 'aws_iam_openid_connect_provider.github[0]'; do
-  if terraform -chdir="$STACK_DIR" state show "$address" >/dev/null 2>&1; then
-    echo "Detaching previously managed shared OIDC provider from local Terraform state: $address"
-    terraform -chdir="$STACK_DIR" state rm "$address"
-  fi
-done
-
 if aws iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
-  if ! terraform -chdir="$STACK_DIR" state show aws_iam_role.github_actions_cd >/dev/null 2>&1; then
+  if ! terraform -chdir="$STACK_DIR" state show -state="$STATE_FILE" aws_iam_role.github_actions_cd >/dev/null 2>&1; then
     fatal "IAM role $ROLE_NAME already exists but is not in this stack's local state. Review it and import it manually before applying; this script will not adopt or overwrite an unknown role."
   fi
 fi
@@ -80,16 +87,28 @@ rm -f "$PLAN_FILE"
 terraform -chdir="$STACK_DIR" plan \
   -input=false \
   -no-color \
-  -var="expected_account_id=$EXPECTED_AWS_ACCOUNT_ID" \
+  -state="$STATE_FILE" \
   -out="$PLAN_FILE"
 
 echo
 echo "The plan reuses an existing GitHub OIDC provider unchanged, or creates it only when missing."
 echo "It creates/updates only the NOVA development deployment role and never deletes a shared OIDC provider."
 echo "No root application infrastructure, databases, or ECS services are changed by this bootstrap."
-terraform -chdir="$STACK_DIR" apply -input=false -auto-approve "$PLAN_FILE"
+terraform -chdir="$STACK_DIR" show -json "$PLAN_FILE" > "$PLAN_DIR/plan.json"
+python3 - "$PLAN_DIR/plan.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as f:
+    plan = json.load(f)
+for resource in plan.get("resource_changes", []):
+    if resource.get("mode") == "managed" and "delete" in resource["change"]["actions"]:
+        raise SystemExit("Refusing deletion or replacement: " + resource["address"])
+PY
+read -r -p "Type APPLY_OIDC $EXPECTED_AWS_ACCOUNT_ID to apply the reviewed plan: " answer
+[[ "$answer" == "APPLY_OIDC $EXPECTED_AWS_ACCOUNT_ID" ]] || fatal "Plan not approved"
+terraform -chdir="$STACK_DIR" apply -input=false "$PLAN_FILE"
 
-role_arn="$(terraform -chdir="$STACK_DIR" output -raw github_actions_cd_role_arn)"
+role_arn="$(terraform -chdir="$STACK_DIR" output -state="$STATE_FILE" -raw github_actions_cd_role_arn)"
 case "$role_arn" in
   "arn:aws:iam::$EXPECTED_AWS_ACCOUNT_ID:role/$ROLE_NAME") ;;
   *) fatal "Terraform returned an unexpected deployment role ARN: $role_arn" ;;
@@ -99,20 +118,6 @@ echo
 echo "GitHub Actions deployment role created:"
 echo "$role_arn"
 echo
-if command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
-  current_role_arn="$(gh variable get AWS_CD_ROLE_ARN --repo joao-henrike/NOVA 2>/dev/null || true)"
-  if [ "$current_role_arn" = "$role_arn" ]; then
-    echo "GitHub repository variable AWS_CD_ROLE_ARN already matches the created role."
-  elif [ -n "$current_role_arn" ]; then
-    echo "AWS_CD_ROLE_ARN already contains a different value; refusing to overwrite it automatically." >&2
-    printf 'Review and update it with: gh variable set AWS_CD_ROLE_ARN --repo joao-henrike/NOVA --body "%s"\n' "$role_arn"
-  elif gh variable set AWS_CD_ROLE_ARN --repo joao-henrike/NOVA --body "$role_arn"; then
-    echo "GitHub repository variable AWS_CD_ROLE_ARN was published successfully."
-  else
-    echo "The IAM role was created, but GitHub rejected the variable update." >&2
-    printf 'Set it manually with: gh variable set AWS_CD_ROLE_ARN --repo joao-henrike/NOVA --body "%s"\n' "$role_arn"
-  fi
-else
-  echo "GitHub CLI is unavailable or not authenticated with repository Variables write permission."
-  printf 'After authenticating gh, set it with: gh variable set AWS_CD_ROLE_ARN --repo joao-henrike/NOVA --body "%s"\n' "$role_arn"
-fi
+echo "Configure the development GitHub Environment variables explicitly after verifying the role:"
+printf 'EXPECTED_AWS_ACCOUNT_ID=%s\nTF_STATE_BUCKET=%s\nAWS_CD_ROLE_ARN=%s\n' "$EXPECTED_AWS_ACCOUNT_ID" "$TF_STATE_BUCKET" "$role_arn"
+echo "No GitHub variables were changed. Preserve the private OIDC Terraform state at $STATE_FILE."
