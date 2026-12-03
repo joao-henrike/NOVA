@@ -28,8 +28,8 @@ for ((attempt=1; attempt<=60; attempt++)); do
   fi
   task_id="${task##*/}"
   stream="monitoring-bootstrap/monitoring-bootstrap/$task_id"
-  if events="$(aws logs filter-log-events --log-group-name "$log_group" --log-stream-names "$stream" --filter-pattern '"NOVA monitoring verification passed"' --region "$AWS_REGION" --output json 2>/dev/null)" &&
-    jq -e '.events | length > 0' <<< "$events" >/dev/null; then
+  if events="$(aws logs filter-log-events --log-group-name "$log_group" --log-stream-names "$stream" --start-time "$(( ($(date +%s) - 1800) * 1000 ))" --filter-pattern '"NOVA monitoring verification passed"' --region "$AWS_REGION" --output json 2>/dev/null)" &&
+    jq -e --argjson cutoff "$(( ($(date +%s) - 1800) * 1000 ))" '.events | any(.timestamp >= $cutoff)' <<< "$events" >/dev/null; then
     echo "MONITORING PASS: expected revision, PostgreSQL init, healthy Grafana and successful collector cycle."
     exit 0
   fi

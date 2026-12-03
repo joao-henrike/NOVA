@@ -49,3 +49,6 @@ Latest completed standard CI for 5831133 (run 47168867009): six jobs passed; Sec
 
 ## Round 14 addendum
 Round 13 standard CI 47169689823: Checkov 388 passed / 1 failed / 11 skipped. CKV_AWS_356 and CKV_AWS_19 no longer reported; CKV_AWS_336 remains. Monitoring read-only compatibility candidate failed. Offline tests passed. Round 14 adds a local-only duplicate reconciliation executor with evidence hash checks, private candidate states, completion marker and byte-preserving rollback copies. Remote migration, legacy-only resources and remote rollback are NOT implemented or approved.
+
+## Monitoring reliability follow-up (between rounds 14 and 15)
+User's live diagnostic confirms Grafana healthy, database OK, one invalid password event followed by successful admin datasource access, twelve error-free collector cycles and incomplete coverage. See [monitoring reliability](MONITORING-RELIABILITY-2026-12-03.md). Adds structured coverage/freshness, independent alarms and recent verification. No live apply or assertion of complete MON acceptance. Round 14 offline CI confirmed 64/64 tests. Checkov and candidate compatibility remain outstanding.

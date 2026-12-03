@@ -719,3 +719,14 @@ variable "monitoring_db_multi_az" {
   type        = bool
   default     = true
 }
+
+variable "monitoring_alarm_sns_topic_arn" {
+  description = "Optional existing authorized SNS topic for monitoring incident notifications. Empty disables notification delivery, not alarm evaluation."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.monitoring_alarm_sns_topic_arn == "" || can(regex("^arn:aws:sns:${var.aws_region}:[0-9]{12}:[A-Za-z0-9_-]+$", var.monitoring_alarm_sns_topic_arn))
+    error_message = "Use an existing SNS topic ARN in the selected region."
+  }
+}
