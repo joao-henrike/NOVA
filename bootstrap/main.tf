@@ -1,6 +1,10 @@
 resource "aws_s3_bucket" "terraform_state" {
   bucket = var.state_bucket_name
 
+  lifecycle {
+    prevent_destroy = true
+  }
+
   tags = {
     Name = var.state_bucket_name
   }
@@ -28,8 +32,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state" 
   bucket = aws_s3_bucket.terraform_state.id
 
   rule {
+    bucket_key_enabled = var.state_kms_key_arn != ""
+
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = var.state_kms_key_arn == "" ? "AES256" : "aws:kms"
+      kms_master_key_id = var.state_kms_key_arn == "" ? null : var.state_kms_key_arn
     }
   }
 }
@@ -104,7 +111,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "terraform_state" {
     }
 
     noncurrent_version_expiration {
-      noncurrent_days = 30
+      noncurrent_days = var.state_noncurrent_retention_days
     }
 
     abort_incomplete_multipart_upload {

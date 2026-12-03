@@ -171,3 +171,7 @@ sandbox-acceptance-test:
 .PHONY: secret-rotation-review
 secret-rotation-review:
 	python3 scripts/secret_rotation_review.py --account "$(ACCOUNT)"
+
+.PHONY: production-review-test
+production-review-test:
+	python3 -m unittest discover -s finops/tests -p test_production_review.py -v

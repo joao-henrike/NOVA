@@ -707,3 +707,15 @@ variable "enable_public_alb" {
     error_message = "The public ALB cannot be disabled while start_application_services is true."
   }
 }
+
+variable "db_multi_az" {
+  description = "Opt-in Multi-AZ for the future isolated non-development application database. Development remains single-AZ."
+  type        = bool
+  default     = true
+}
+
+variable "monitoring_db_multi_az" {
+  description = "Opt-in Multi-AZ for the future isolated non-development monitoring database. Development remains single-AZ."
+  type        = bool
+  default     = true
+}

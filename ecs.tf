@@ -24,7 +24,7 @@ resource "aws_lb" "this" {
   enable_xff_client_port     = false
   security_groups            = [aws_security_group.alb.id]
   subnets                    = [for subnet in aws_subnet.public : subnet.id]
-  enable_deletion_protection = var.alb_deletion_protection
+  enable_deletion_protection = var.environment != "dev" || var.alb_deletion_protection
 
   tags = merge(local.global_tags, {
     Name = "${local.name}-alb"

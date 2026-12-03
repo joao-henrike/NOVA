@@ -87,21 +87,28 @@ resource "aws_db_instance" "monitoring" {
   storage_type          = "gp3"
   storage_encrypted     = true
 
-  multi_az               = false
+  multi_az               = var.environment != "dev" && var.monitoring_db_multi_az
   publicly_accessible    = false
   db_subnet_group_name   = aws_db_subnet_group.monitoring.name
   vpc_security_group_ids = [aws_security_group.monitoring_db.id]
 
-  backup_retention_period    = var.monitoring_db_backup_retention_period
+  backup_retention_period    = var.environment == "dev" ? var.monitoring_db_backup_retention_period : max(7, var.monitoring_db_backup_retention_period)
   backup_window              = "04:00-05:00"
   maintenance_window         = "sun:05:00-sun:06:00"
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
 
-  deletion_protection = var.rds_deletion_protection
-  skip_final_snapshot = var.environment != "prod"
+  lifecycle {
+    precondition {
+      condition     = var.environment == "dev"
+      error_message = "This root is bound to the development backend. Use a separately reviewed non-development root and state before provisioning staging or production."
+    }
+  }
 
-  final_snapshot_identifier = var.environment == "prod" ? "${local.name}-monitoring-final" : null
+  deletion_protection = var.environment != "dev" || var.rds_deletion_protection
+  skip_final_snapshot = var.environment == "dev"
+
+  final_snapshot_identifier = var.environment != "dev" ? "${local.name}-monitoring-final" : null
 
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-db"
