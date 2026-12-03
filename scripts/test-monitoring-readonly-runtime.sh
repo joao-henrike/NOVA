@@ -39,7 +39,7 @@ cleanup() {
 trap cleanup EXIT
 "${dc[@]}" config --quiet
 stage=compose-start
-"${dc[@]}" up -d zabbix-db zabbix-server zabbix-web grafana
+"${dc[@]}" up -d --build zabbix-db zabbix-server zabbix-web grafana
 wait_for() {
   stage="$1"; shift
   local attempt
@@ -79,6 +79,9 @@ for service in zabbix-server zabbix-web grafana; do
   [[ -n "$cid" ]]
   docker inspect --format '{{.HostConfig.ReadonlyRootfs}} {{.State.Running}} {{.RestartCount}}' "$cid" | grep -qx 'true true 0'
   docker inspect --format '{{.Name}} {{.Image}}' "$cid"
+  image_id="$(docker inspect --format '{{.Image}}' "$cid")"
+  docker image inspect --format '{{json .Config.Volumes}}' "$image_id" | python3 scripts/check-monitoring-volume-contract.py "$service"
+  docker inspect --format '{{json .Mounts}}' "$cid" | python3 scripts/check-monitoring-volume-contract.py "$service" --mounts
 done
 stage=final-health
 grafana_health

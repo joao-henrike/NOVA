@@ -754,3 +754,9 @@ variable "finops_budget_sns_topic_arn" {
   type        = string
   default     = ""
 }
+
+variable "monitoring_readonly_candidate" {
+  description = "Opt in only in an isolated sandbox after reviewing wrapper image digests and Fargate mount compatibility. Existing monitoring stays unchanged by default."
+  type        = bool
+  default     = false
+}

@@ -73,3 +73,6 @@ Round 19 offline 91/91, HTTPS 4/4, ownership 10/10; Terraform static restored to
 
 ## Round 21 addendum
 Round 20 offline run 47191410543: 99/99 Python, HTTPS 4/4, ownership 10/10. Standard CI 47191410579: six jobs passed; Checkov 392 pass/1 fail/11 skipped (CKV_AWS_336); Docker read-only candidate started four services but failed without a precise stage. Round 21 adds independent bounded readiness checks, stage diagnostics and classified log counters, fixes preservation of unrelated empty state resources, blocks unknown nonpermitted service/monitoring plan fields, and requires an explicitly reviewed synthetic-test-only snapshot tag for restore requests. Tags are operator assertions, not data classification proof. No AWS mutation. See FINAL-INFRA-REVIEW-2026-12-03.md for consolidated gates. Rounds executed is not percentage of functionality accepted.
+
+## Post-round 21 — hardening closure work
+Round 21 CI 101/101 Python and Docker read-only candidate PASS. Checkov remains 392/1/11. Added explicit image VOLUME declarations, wrapper build and mount contract checks, optional ECS profile with exact volume paths and same-account digest guard. Existing profile unchanged. No live Fargate proof or scanner closure.

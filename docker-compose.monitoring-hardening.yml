@@ -2,6 +2,11 @@
 # Named volumes preserve image-provided configuration via Docker copy-up.
 services:
   zabbix-server:
+    image: nova-ci-zabbix-server-readonly:local
+    build:
+      context: .
+      dockerfile: monitoring/Dockerfile.readonly
+      target: zabbix-server
     read_only: true
     volumes:
       - hardening_server_etc:/etc/zabbix
@@ -9,6 +14,11 @@ services:
       - hardening_server_tmp:/tmp
       - hardening_server_data:/var/lib/zabbix
   zabbix-web:
+    image: nova-ci-zabbix-web-readonly:local
+    build:
+      context: .
+      dockerfile: monitoring/Dockerfile.readonly
+      target: zabbix-web
     read_only: true
     volumes:
       - hardening_web_etc:/etc/zabbix
@@ -18,6 +28,11 @@ services:
       - hardening_web_runtime:/run
       - hardening_web_tmp:/tmp
   grafana:
+    image: nova-ci-grafana-readonly:local
+    build:
+      context: .
+      dockerfile: monitoring/Dockerfile.readonly
+      target: grafana
     read_only: true
     environment:
       GF_LOG_MODE: console

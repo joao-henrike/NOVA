@@ -359,6 +359,35 @@ resource "aws_s3_object" "monitoring_dashboards" {
   depends_on   = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
 }
 
+# Candidate mount paths match the isolated Docker runtime test and wrapper images.
+locals {
+  monitoring_readonly_mounts = {
+    zabbix-server = {
+      etc     = "/etc/zabbix"
+      runtime = "/run/zabbix"
+      tmp     = "/tmp"
+      data    = "/var/lib/zabbix"
+    }
+    zabbix-web = {
+      etc          = "/etc/zabbix"
+      nginx-etc    = "/etc/nginx"
+      nginx-data   = "/var/lib/nginx"
+      php-sessions = "/var/lib/php/session"
+      runtime      = "/run"
+      tmp          = "/tmp"
+    }
+    grafana = {
+      data = "/var/lib/grafana"
+      tmp  = "/tmp"
+    }
+  }
+  monitoring_readonly_volumes = merge([
+    for container, paths in local.monitoring_readonly_mounts : {
+      for name, path in paths : "${container}-${name}" => path
+    }
+  ]...)
+}
+
 resource "aws_ecs_task_definition" "monitoring" {
   family                   = "${local.name}-monitoring"
   network_mode             = "awsvpc"
@@ -376,6 +405,26 @@ resource "aws_ecs_task_definition" "monitoring" {
     name = "monitoring-bootstrap-tmp"
   }
 
+  dynamic "volume" {
+    for_each = var.monitoring_readonly_candidate ? local.monitoring_readonly_volumes : {}
+    content {
+      name = volume.key
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = !var.monitoring_readonly_candidate || (
+        var.environment == "dev" &&
+        alltrue([
+          for image in [var.zabbix_server_image, var.zabbix_web_image, var.grafana_image] :
+          can(regex("^${data.aws_caller_identity.current.account_id}\\.dkr\\.ecr\\.${var.aws_region}\\.amazonaws\\.com/[^@]+@sha256:[0-9a-f]{64}$", image))
+        ])
+      )
+      error_message = "Read-only candidate requires separately reviewed same-account ECR wrapper image digests in an isolated dev sandbox."
+    }
+  }
+
   container_definitions = jsonencode([
     {
       name      = "zabbix-server"
@@ -383,6 +432,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 512
       memory    = 1024
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["zabbix-server"] : {
+          sourceVolume  = "zabbix-server-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+      ] : []
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -438,6 +496,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 256
       memory    = 512
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["zabbix-web"] : {
+          sourceVolume  = "zabbix-web-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+      ] : []
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -565,6 +632,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 256
       memory    = 1024
 
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["grafana"] : {
+          sourceVolume  = "grafana-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+      ] : []
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -584,6 +660,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       ]
 
       environment = [
+        { name = "GF_LOG_MODE", value = "console" },
         { name = "GF_DATABASE_TYPE", value = "postgres" },
         { name = "GF_DATABASE_HOST", value = "${aws_db_instance.monitoring.address}:5432" },
         { name = "GF_DATABASE_NAME", value = "nova_grafana" },

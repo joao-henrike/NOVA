@@ -33,3 +33,6 @@ Date: 2026-12-03. PR #44 engineering/infra-priority-20261203. The original 21 ro
 7. Merge/deploy to the existing environment only after separate approval and release gate review. Production deployment stays disabled until independent root and controls exist.
 
 No blanket scanner exemption, no destructive automated rebuild, no remote state push, no credentials printed. No claim of 33/33 official infra cards or full project completion.
+
+## Post-round 21 progress
+Run 47192093708 confirms isolated Docker read-only candidate PASS and seven of eight standard jobs pass; CKV_AWS_336 remains. Offline 101/101, HTTPS 4/4, ownership 10/10. Wrapper images and optional ECS read-only profile implemented for separate sandbox review. Actual Fargate acceptance, ECR publication/digest provenance, rollout and Checkov closure remain pending. No AWS change.
