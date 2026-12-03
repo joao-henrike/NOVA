@@ -67,7 +67,7 @@ class PricingTests(unittest.TestCase):
              "nat":[{"state":"available"},{"state":"available"}],"alb":{"state":"active"}}
         rates=p.get_rates(fake,inv)
         self.assertEqual(rates["ecs.frontend"]["status"],"ok")
-        self.assertEqual(seen.count(("AmazonECS","USE1-Fargate-ARM-vCPU-Hours:perCPU")),1)
+        self.assertEqual(seen.count(("AmazonECS","USE1-Fargate-ARM-vCPU-Hours:perCPU")),1, f"Observed exact SKU queries: {seen!r}")
         result=p.scenario(rates,inv,hours=730)
         self.assertEqual({x["name"] for x in result["items"]},{"ecs.frontend","ecs.backend","nat_hour","alb_hour"})
         self.assertFalse(result["is_complete"])

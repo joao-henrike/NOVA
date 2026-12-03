@@ -8,6 +8,8 @@ umask 077
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SECRET_DIR="$ROOT_DIR/.deploy"
 SECRET_NAME="${BACKEND_AUTH_SECRET_NAME:-cloudstart-dev/backend/authentication}"
+[[ "$SECRET_NAME" == cloudstart-dev/backend/authentication ]] || { echo "Unexpected secret name" >&2; exit 2; }
+[[ "$AWS_REGION" == us-east-1 && "$EXPECTED_AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || exit 2
 ARN_ENV_FILE="$SECRET_DIR/backend-auth-secret-arn.env"
 
 command -v aws >/dev/null 2>&1 || {
@@ -19,12 +21,13 @@ command -v python3 >/dev/null 2>&1 || {
   exit 1
 }
 
-actual_account="$(aws sts get-caller-identity --query Account --output text)"
+actual_account="$(aws sts get-caller-identity --region "$AWS_REGION" --query Account --output text)"
 if [ "$actual_account" != "$EXPECTED_AWS_ACCOUNT_ID" ]; then
   echo "AWS account mismatch: expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account." >&2
   exit 1
 fi
 
+bash "$ROOT_DIR/scripts/bind-deployment-scope.sh"
 mkdir -p "$SECRET_DIR"
 chmod 700 "$SECRET_DIR"
 
@@ -47,6 +50,10 @@ if secret_arn="$(aws secretsmanager describe-secret \
   --region "$AWS_REGION" \
   --query ARN \
   --output text 2>"$describe_error")"; then
+  case "$secret_arn" in
+    "arn:aws:secretsmanager:$AWS_REGION:$actual_account:secret:$SECRET_NAME-"??????) ;;
+    *) echo "Unexpected secret identity" >&2; exit 1 ;;
+  esac
 
   if ! aws secretsmanager get-secret-value \
     --secret-id "$secret_arn" \
@@ -198,7 +205,7 @@ PY
 fi
 
 case "$secret_arn" in
-  "arn:aws:secretsmanager:$AWS_REGION:$EXPECTED_AWS_ACCOUNT_ID:secret:"*) ;;
+  "arn:aws:secretsmanager:$AWS_REGION:$EXPECTED_AWS_ACCOUNT_ID:secret:$SECRET_NAME-"??????) ;;
   *)
     echo "AWS returned an unexpected backend authentication secret ARN." >&2
     exit 1

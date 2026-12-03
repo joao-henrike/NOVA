@@ -166,3 +166,8 @@ ops-resume-preview:
 .PHONY: sandbox-acceptance-test
 sandbox-acceptance-test:
 	python3 -m unittest discover -s finops/tests -p test_sandbox_acceptance.py -v
+
+# Read-only metadata audit; does not retrieve or rotate secret values.
+.PHONY: secret-rotation-review
+secret-rotation-review:
+	python3 scripts/secret_rotation_review.py --account "$(ACCOUNT)"

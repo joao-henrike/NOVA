@@ -359,6 +359,14 @@ resource "aws_ecs_task_definition" "monitoring" {
   execution_role_arn       = aws_iam_role.ecs_monitoring_execution.arn
   task_role_arn            = aws_iam_role.ecs_monitoring_task.arn
 
+  volume {
+    name = "grafana-db-init-tmp"
+  }
+
+  volume {
+    name = "monitoring-bootstrap-tmp"
+  }
+
   container_definitions = jsonencode([
     {
       name      = "zabbix-server"
@@ -496,9 +504,16 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 0
       memory    = 128
 
+      readonlyRootFilesystem = true
+      mountPoints = [{
+        sourceVolume  = "grafana-db-init-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+      }]
+
       entryPoint = ["/bin/sh", "-ec"]
       command = [<<-SCRIPT
-        export PGSSLMODE=require
+        export PGSSLMODE=require PSQL_HISTORY=/dev/null
         for i in $(seq 1 60); do
           if psql -X -Atqc 'SELECT 1' >/dev/null 2>&1; then break; fi
           sleep 5
@@ -625,6 +640,13 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 0
       memory    = 512
 
+      readonlyRootFilesystem = true
+      mountPoints = [{
+        sourceVolume  = "monitoring-bootstrap-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+      }]
+
       restartPolicy = {
         enabled              = true
         restartAttemptPeriod = 60
@@ -645,6 +667,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
 
       environment = [
+        { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
         { name = "MONITOR_BOOTSTRAP_SCRIPT_B64", value = filebase64("${path.module}/monitoring/bootstrap.py") },
         { name = "NOVA_COLLECTOR_SCRIPT_B64", value = base64gzip(file("${path.module}/monitoring/collector.py")) },
         { name = "NOVA_ZABBIX_CATALOG_B64", value = base64gzip(jsonencode(local.nova_zabbix_catalog)) },

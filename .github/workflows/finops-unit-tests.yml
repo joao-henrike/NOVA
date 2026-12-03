@@ -11,6 +11,9 @@ on:
       - "scripts/*ci-aws-config.sh"
       - "scripts/*https*"
       - "scripts/nova_state_recovery.py"
+      - "scripts/secret_rotation_review.py"
+      - "scripts/provision-db-credentials.sh"
+      - "scripts/provision-backend-auth-secret.sh"
       - "scripts/sandbox_acceptance.py"
       - "scripts/nova-ops-infrastructure.sh"
       - "scripts/snapshot-rds-before-destroy.sh"
@@ -34,6 +37,9 @@ on:
       - "scripts/*ci-aws-config.sh"
       - "scripts/*https*"
       - "scripts/nova_state_recovery.py"
+      - "scripts/secret_rotation_review.py"
+      - "scripts/provision-db-credentials.sh"
+      - "scripts/provision-backend-auth-secret.sh"
       - "scripts/sandbox_acceptance.py"
       - "scripts/nova-ops-infrastructure.sh"
       - "scripts/snapshot-rds-before-destroy.sh"
@@ -83,3 +89,7 @@ jobs:
         run: |
           bash -n scripts/nova-ops-infrastructure.sh
           bash -n scripts/snapshot-rds-before-destroy.sh
+      - name: Secret provisioning syntax
+        run: |
+          bash -n scripts/provision-db-credentials.sh
+          bash -n scripts/provision-backend-auth-secret.sh
