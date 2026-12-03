@@ -110,3 +110,9 @@ variable "role_name" {
     error_message = "role_name must be a valid IAM role name (1-64 characters)."
   }
 }
+
+variable "enable_rebuild_review_role" {
+  description = "Opt in to the isolated read-only pre-rebuild inventory role. Does not grant rebuild execution."
+  type        = bool
+  default     = false
+}

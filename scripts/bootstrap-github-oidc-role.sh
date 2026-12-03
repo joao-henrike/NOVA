@@ -39,6 +39,8 @@ export TF_DATA_DIR
 export TF_VAR_expected_account_id="$EXPECTED_AWS_ACCOUNT_ID"
 export TF_VAR_state_bucket_name="$TF_STATE_BUCKET"
 export TF_VAR_aws_region="$AWS_REGION"
+export TF_VAR_enable_rebuild_review_role="${TF_VAR_enable_rebuild_review_role:-false}"
+[[ "$TF_VAR_enable_rebuild_review_role" == true || "$TF_VAR_enable_rebuild_review_role" == false ]] || fatal "Invalid rebuild review role opt-in"
 # Keep each account's state isolated. Do not put it in tracked files.
 STATE_FILE="$DEPLOY_DIR/terraform.tfstate"
 PLAN_DIR="$(mktemp -d "$DEPLOY_DIR/plan.XXXXXX")"
@@ -83,6 +85,12 @@ if aws iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
   fi
 fi
 
+if [[ "$TF_VAR_enable_rebuild_review_role" == true ]] &&
+   aws iam get-role --role-name cloudstart-nova-github-actions-rebuild >/dev/null 2>&1; then
+  terraform -chdir="$STACK_DIR" state show -state="$STATE_FILE" 'aws_iam_role.github_actions_rebuild_review[0]' >/dev/null 2>&1 ||
+    fatal "Existing rebuild role is not owned by this bootstrap state; review manually."
+fi
+
 rm -f "$PLAN_FILE"
 terraform -chdir="$STACK_DIR" plan \
   -input=false \
@@ -120,4 +128,9 @@ echo "$role_arn"
 echo
 echo "Configure the development GitHub Environment variables explicitly after verifying the role:"
 printf 'EXPECTED_AWS_ACCOUNT_ID=%s\nTF_STATE_BUCKET=%s\nAWS_CD_ROLE_ARN=%s\n' "$EXPECTED_AWS_ACCOUNT_ID" "$TF_STATE_BUCKET" "$role_arn"
+if [[ "$TF_VAR_enable_rebuild_review_role" == true ]]; then
+  review_arn="$(terraform -chdir="$STACK_DIR" output -state="$STATE_FILE" -raw github_actions_rebuild_review_role_arn)"
+  [[ "$review_arn" == "arn:aws:iam::$EXPECTED_AWS_ACCOUNT_ID:role/cloudstart-nova-github-actions-rebuild" ]] || fatal "Unexpected rebuild review role ARN"
+  printf 'AWS_REBUILD_ROLE_ARN=%s\n' "$review_arn"
+fi
 echo "No GitHub variables were changed. Preserve the private OIDC Terraform state at $STATE_FILE."

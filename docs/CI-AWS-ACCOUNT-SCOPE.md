@@ -11,7 +11,7 @@ Set these Actions variables on the appropriate GitHub Environment (or reviewed r
 
 Only Joao is authorized for automated CD. Restrict BOTH Environments to Joao in GitHub Settings; require reviewers on development-rebuild. Main and engineering branches are not deployment branches. The existing immutable repository/owner OIDC subject and STS audience remain unchanged. The CD role cannot substitute for the rebuild role.
 
-The rebuild workflow is deliberately disabled by default: NOVA_REBUILD_READY must remain unset until INF-26 and isolated rebuild role acceptance are complete. Its manual confirmation includes the expected account ID. No role or environment settings are automatically created by this change.
+The previous destructive rebuild workflow has been replaced with a manual, read-only review. NOVA_REBUILD_REVIEW_READY must remain unset until the protected Environment and role are verified. NOVA_REBUILD_READY no longer enables any destructive workflow. Its manual confirmation includes the expected account ID. No role or environment settings are automatically created by this change.
 
 Before enabling CD: verify environment protection, provision the scoped CD role in the selected AWS account, configure variables, verify STS and bucket ownership, then run an approved release from Joao. Do not upload plan JSON or secret values. The existing CloudShell environment is not modified.
 

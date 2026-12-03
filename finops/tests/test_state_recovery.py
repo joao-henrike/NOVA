@@ -12,8 +12,8 @@ def state(*resources):
     return {"version": 4, "serial": 1, "lineage": "fixture", "resources": list(resources)}
 
 
-def item(kind, name, **attrs):
-    return {"mode": "managed", "type": kind, "name": name, "instances": [{"attributes": attrs}]}
+def item(kind, address_name, **attrs):
+    return {"mode": "managed", "type": kind, "name": address_name, "instances": [{"attributes": attrs}]}
 
 
 class RecoveryTests(unittest.TestCase):

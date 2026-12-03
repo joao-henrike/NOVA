@@ -62,7 +62,9 @@ Also verify that the GitHub Environment `development` allows deployment from bra
 
 ## Important limitations
 
-- This stack does not create or configure a destructive rebuild role. The manual rebuild workflow uses a separate `AWS_REBUILD_ROLE_ARN` variable and the `development-rebuild` Environment. Keep that role separate and protected by required reviewers.
+- The optional `enable_rebuild_review_role` creates only a read-only pre-rebuild role, never a destructive role. Keep `development-rebuild` restricted to Joao and protected by required reviewers. See the INF-28 runbook.
 - The role policy is scoped to the current development resource names and state key. If the infrastructure naming convention, service list, or task sizes change, update and revalidate this policy in the same pull request.
 - Terraform validation cannot prove that an AWS account's existing service-linked roles, permissions boundaries, SCPs, or organization policies permit the deployment. The first live deployment is the final permission check.
 - Keep this stack's local Terraform state private. It contains IAM policy and trust configuration and must never be committed.
+
+See [INF-28 rebuild review](../../docs/INF-28-REBUILD-REVIEW.md) for the opt-in role and manual workflow. No live rebuild is permitted by the review role.
