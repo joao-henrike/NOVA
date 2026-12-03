@@ -58,3 +58,6 @@ Added explicitly approved sandbox RDS restore request with preview hash and reva
 
 ## Round 16 addendum
 Round 15 offline CI: 71/71 tests, HTTPS 4/4, state ownership 10/10. Capacity snapshot, restore checks, known monitoring/ALB dependency guard and saved-plan hashes added. Unknown monitoring JSON remains a blocker for resume; destructive rebuild remains disabled. No live AWS mutation.
+
+## Round 17 addendum
+Round 16 offline 77/77; HTTPS 4/4, state ownership 10/10. Standard CI six successful jobs; Checkov and monitoring read-only candidate failed. Integrated acceptance now checks clean commit, backend security, monitoring container health and latest structured collector event, public routes and per-address Grafana health, optional private hashed plan content, sanitized hashed report. Authenticated workflow, repeated deployment provenance, lifecycle/restore data, teardown and final cost still SKIP. No live execution.
