@@ -30,17 +30,20 @@ env:
   AWS_REGION: ${{ vars.TERRAFORM_AWS_REGION || 'us-east-1' }}
   PROJECT_NAME: cloudstart
   DEPLOY_ENVIRONMENT: dev
-  EXPECTED_AWS_ACCOUNT_ID: "760396521507"
-  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || 'cloudstart-nova-terraform-state-760396521507' }}
   TF_STATE_KEY: cloudstart/dev/terraform.tfstate
   LEGACY_TF_STATE_KEYS: cloudstart/redeploy-2026-10-08/terraform.tfstate,cloudstart/terraform.tfstate
 
 jobs:
   deploy:
     name: Build Verify and Deploy Development
-    if: github.ref == 'refs/heads/Joao' && vars.AWS_CD_ROLE_ARN != ''
+    if: github.ref == 'refs/heads/Joao'
     runs-on: ubuntu-latest
     environment: development
+    env:
+      EXPECTED_AWS_ACCOUNT_ID: ${{ vars.EXPECTED_AWS_ACCOUNT_ID }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      NOVA_CI_ROLE_ARN: ${{ vars.AWS_CD_ROLE_ARN }}
+      NOVA_CI_MODE: cd
     permissions:
       contents: read
       id-token: write
@@ -80,6 +83,10 @@ jobs:
           echo "Timed out waiting for NOVA CI." >&2
           exit 1
 
+      - name: Validate explicit AWS deployment configuration
+        shell: bash
+        run: bash scripts/validate-ci-aws-config.sh
+
       - name: Configure AWS OIDC
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
         with:
@@ -88,8 +95,13 @@ jobs:
           role-session-name: nova-cd-${{ github.run_id }}
           allowed-account-ids: ${{ env.EXPECTED_AWS_ACCOUNT_ID }}
 
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
+      - name: Verify AWS identity and generate account configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/validate-ci-aws-config.sh --verify-identity
+          bash scripts/configure-account.sh "$EXPECTED_AWS_ACCOUNT_ID"
+          printf 'NOVA_CONFIG_ENV=%s/.deploy/account-%s.env\n' "$GITHUB_WORKSPACE" "$EXPECTED_AWS_ACCOUNT_ID" >> "$GITHUB_ENV"
 
       - name: Read-only legacy Terraform ownership preflight
         run: python3 scripts/check-cloud-state-ownership.py
@@ -221,8 +233,23 @@ jobs:
           registry="$account_id.dkr.ecr.$AWS_REGION.amazonaws.com"
           docker tag "cloudstart/dev-frontend:${GITHUB_SHA}" "$registry/$PROJECT_NAME-$DEPLOY_ENVIRONMENT-frontend:${GITHUB_SHA}"
           docker tag "cloudstart/dev-backend:${GITHUB_SHA}" "$registry/$PROJECT_NAME-$DEPLOY_ENVIRONMENT-backend:${GITHUB_SHA}"
-          docker push "$registry/$PROJECT_NAME-$DEPLOY_ENVIRONMENT-frontend:${GITHUB_SHA}"
-          docker push "$registry/$PROJECT_NAME-$DEPLOY_ENVIRONMENT-backend:${GITHUB_SHA}"
+          for component in frontend backend; do
+            repository="$PROJECT_NAME-$DEPLOY_ENVIRONMENT-$component"
+            # A retry must not overwrite an immutable image. Fail on unexpected AWS errors.
+            error_file="$(mktemp)"
+            if aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>"$error_file"; then
+              echo "Immutable image already exists; refusing to replace it. Verify the existing image before a retry." >&2
+              rm -f "$error_file"
+              exit 1
+            elif grep -q ImageNotFoundException "$error_file"; then
+              rm -f "$error_file"
+              docker push "$registry/$repository:$GITHUB_SHA"
+            else
+              cat "$error_file" >&2
+              rm -f "$error_file"
+              exit 1
+            fi
+          done
 
       - name: Apply exact plan
         run: terraform apply -input=false -auto-approve cd.tfplan
