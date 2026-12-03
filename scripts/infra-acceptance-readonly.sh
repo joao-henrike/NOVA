@@ -29,6 +29,7 @@ printf 'Account=%s Region=%s Commit=%s UTC=%s\n' "$actual" "$AWS_REGION" "$(git 
 run state_metadata aws s3api head-object --bucket "$TF_STATE_BUCKET" --key "$TF_STATE_KEY" --expected-bucket-owner "$actual" --region "$AWS_REGION" --query '{Size:ContentLength,LastModified:LastModified,Encryption:ServerSideEncryption}'
 run ownership python3 scripts/check-cloud-state-ownership.py
 run services bash scripts/nova-ops.sh services
+# The healthcheck, not merely a successful inventory API call, validates runtime health.
 run inventory bash scripts/destroy-all.sh --inventory-only
 run healthcheck bash scripts/nova-healthcheck.sh
 if grep -q '^\[WARN' "$dir/healthcheck.log" && grep -q $'^healthcheck\tPASS\t' "$results"; then

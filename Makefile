@@ -161,3 +161,8 @@ ops-shutdown-preview:
 
 ops-resume-preview:
 	bash scripts/nova-ops-infrastructure.sh resume --preview
+
+# Read-only sandbox acceptance. Never deploys or tears down resources.
+.PHONY: sandbox-acceptance-test
+sandbox-acceptance-test:
+	python3 -m unittest discover -s finops/tests -p test_sandbox_acceptance.py -v
