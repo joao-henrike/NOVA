@@ -61,3 +61,6 @@ Round 15 offline CI: 71/71 tests, HTTPS 4/4, state ownership 10/10. Capacity sna
 
 ## Round 17 addendum
 Round 16 offline 77/77; HTTPS 4/4, state ownership 10/10. Standard CI six successful jobs; Checkov and monitoring read-only candidate failed. Integrated acceptance now checks clean commit, backend security, monitoring container health and latest structured collector event, public routes and per-address Grafana health, optional private hashed plan content, sanitized hashed report. Authenticated workflow, repeated deployment provenance, lifecycle/restore data, teardown and final cost still SKIP. No live execution.
+
+## Round 18 addendum
+Round 17 offline CI 82/82 plus HTTPS 4/4 and state ownership 10/10. Added explicit linked-account CE scope, preservation of partial/legacy billing, one-shot locked durable-host collection, SQLite consistent backup/verify and optional monthly AWS Budgets SNS alerts (disabled by default). Real CE compatibility, scheduler provisioning, notification delivery and CUR reconciliation remain pending. No AWS writes.

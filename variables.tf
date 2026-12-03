@@ -730,3 +730,27 @@ variable "monitoring_alarm_sns_topic_arn" {
     error_message = "Use an existing SNS topic ARN in the selected region."
   }
 }
+
+variable "finops_enable_budget" {
+  description = "Opt in to separately reviewed AWS Budgets configuration."
+  type        = bool
+  default     = false
+}
+
+variable "finops_monthly_budget_usd" {
+  description = "Explicitly approved monthly USD alert threshold, not a spending cap."
+  type        = number
+  default     = 0
+}
+
+variable "finops_budget_scope" {
+  description = "account-total for standalone/member billing scope, linked-account only after management-account filter compatibility review."
+  type        = string
+  default     = ""
+}
+
+variable "finops_budget_sns_topic_arn" {
+  description = "Existing same-account SNS topic with separately approved Budgets publish policy and confirmed subscription."
+  type        = string
+  default     = ""
+}

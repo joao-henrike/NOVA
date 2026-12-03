@@ -23,7 +23,7 @@ class FinopsTests(unittest.TestCase):
         def fake(service,op,**kw):
             self.assertEqual((service,op),("ce","get-cost-and-usage"))
             calls.append(kw)
-            record={"TimePeriod":{"Start":"2026-11-10"},"Estimated":True,
+            record={"TimePeriod":{"Start":f.now().date().isoformat()},"Estimated":True,
               "Groups":[{"Keys":["Amazon RDS"],"Metrics":{"UnblendedCost":{"Amount":"1.25","Unit":"USD"}}}]}
             if len(calls)==1:return {"ResultsByTime":[record],"NextPageToken":"next"}
             if len(calls)==2:return {"ResultsByTime":[]}
@@ -33,7 +33,8 @@ class FinopsTests(unittest.TestCase):
         self.assertEqual({r[1] for r in rows},{"account","project_tagged"})
         self.assertEqual(len(rows),2)
         self.assertEqual(calls[1]["next_page_token"],"next")
-        self.assertIn("And",calls[2]["filter"])
+        self.assertEqual(calls[0]["filter"]["Dimensions"]["Values"],[f.ACCOUNT])
+        self.assertEqual(calls[2]["filter"]["And"][0],calls[0]["filter"])
 
     def test_cost_report_and_sqlite(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -55,6 +56,7 @@ class FinopsTests(unittest.TestCase):
             with db:
                 db.execute("INSERT INTO meta VALUES (?,?)",("billing_at",f.iso(f.now())))
                 db.execute("INSERT INTO meta VALUES (?,?)",("billing_days","30"))
+                db.execute("INSERT INTO meta VALUES (?,?)",("billing_scope_version",f.BILLING_SCOPE_VERSION))
             with patch.object(f,"billing") as query:
                 self.assertEqual(f.refresh_billing(db,30),"cached")
                 query.assert_not_called()
@@ -67,6 +69,31 @@ class FinopsTests(unittest.TestCase):
             with patch.object(f,"billing",return_value=[]):
                 with self.assertRaises(RuntimeError): f.refresh_billing(db,30,True)
             self.assertEqual(f.report(db)["account_billed_usd"],2)
+            db.close()
+
+    def test_partial_scope_preserves_history(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            day=f.now().date().isoformat()
+            with db:
+                db.execute("INSERT INTO cost VALUES (?,?,?,?,?)",(day,"account","ECS",2,1))
+            with patch.object(f,"billing",return_value=[(day,"account","ECS",4,1)]):
+                with self.assertRaises(RuntimeError): f.refresh_billing(db,30,True)
+            self.assertEqual(f.report(db)["account_billed_usd"],2)
+            db.close()
+
+    def test_scoped_refresh_archives_unverified_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db=f.storage(Path(temp)/"history.sqlite3")
+            day=f.now().date().isoformat()
+            with db:
+                db.execute("INSERT INTO cost VALUES (?,?,?,?,?)",(day,"account","ECS",999,1))
+            rows=[(day,"account","ECS",2,1),(day,"project_tagged","ECS",1,1)]
+            with patch.object(f,"billing",return_value=rows):
+                self.assertEqual(f.refresh_billing(db,30,True),"partial")
+            self.assertEqual(f.report(db)["account_billed_usd"],2)
+            self.assertEqual(db.execute("SELECT usd FROM cost_legacy_unverified").fetchone()[0],999)
+            self.assertTrue(f.report(db)["billing_scope_verified"])
             db.close()
 
     def test_forecast_current_month_only(self):
