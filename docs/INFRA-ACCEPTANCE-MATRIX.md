@@ -42,3 +42,6 @@ Commit 568964076a632875edd3ef9fad19e3b0bb5ed2af:
 
 ## Additional known limitations
 Portability is currently restricted to us-east-1 and canonical account bucket naming. The deployment temporary directory is unique and private and local deploy/operations share a lock; this does not serialize independent checkouts or CI. Existing unbound caches need review or a fresh checkout. CloudShell home disk constraints, Docker plugin discovery and durable FinOps collection remain to be addressed. Never publish credentials, raw state or plan JSON.
+
+## Round 13 addendum
+Latest completed standard CI for 5831133 (run 47168867009): six jobs passed; Security Scans failed with CKV_AWS_356 (review IAM), CKV_AWS_336 (monitoring task) and CKV_AWS_19 (bootstrap S3 encryption). Offline run 47168866906 passed. Round 13 narrows the review IAM and restores explicit AES256 (KMS migration input blocked); it adds a disposable Docker read-only compatibility candidate, not an accepted ECS change. Do not treat any finding as resolved until new CI confirms it.

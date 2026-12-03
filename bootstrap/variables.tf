@@ -31,7 +31,7 @@ variable "lock_table_name" {
 }
 
 variable "state_kms_key_arn" {
-  description = "Optional existing customer-managed KMS key ARN. Enable only after backend/role and recovery policy review."
+  description = "Reserved for a separately reviewed KMS migration; nonempty values are blocked by the bootstrap precondition."
   type        = string
   default     = ""
 

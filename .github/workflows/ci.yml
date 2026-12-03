@@ -222,6 +222,20 @@ jobs:
           python3 -m unittest discover -s monitoring/tests -v
           python3 monitoring/grafana/validate.py
 
+  monitoring-hardening-candidate:
+    name: Monitoring read-only compatibility candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Validate isolated candidate
+        run: bash scripts/test-monitoring-readonly-runtime.sh
+
   terraform:
     name: Terraform Static Validation
     runs-on: ubuntu-latest

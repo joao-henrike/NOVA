@@ -3,6 +3,11 @@ resource "aws_s3_bucket" "terraform_state" {
 
   lifecycle {
     prevent_destroy = true
+
+    precondition {
+      condition     = var.state_kms_key_arn == ""
+      error_message = "KMS migration requires a separately reviewed backend, key policy and restore test. This bootstrap preserves the existing AES256 encryption."
+    }
   }
 
   tags = {
@@ -32,11 +37,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state" 
   bucket = aws_s3_bucket.terraform_state.id
 
   rule {
-    bucket_key_enabled = var.state_kms_key_arn != ""
-
     apply_server_side_encryption_by_default {
-      sse_algorithm     = var.state_kms_key_arn == "" ? "AES256" : "aws:kms"
-      kms_master_key_id = var.state_kms_key_arn == "" ? null : var.state_kms_key_arn
+      sse_algorithm = "AES256"
     }
   }
 }

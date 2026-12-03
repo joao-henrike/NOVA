@@ -350,4 +350,4 @@ At the 30 October 2026 (São Paulo local time) validation snapshot, Extreme Vali
 
 ## Engineering branch additions (not live acceptance)
 
-See [infra acceptance matrix](INFRA-ACCEPTANCE-MATRIX.md). Local metadata may be selected with NOVA_CONFIG_ENV. Nondev profiles are blocked by the current root precondition pending a separate backend. State bootstrap supports optional state_kms_key_arn and state_noncurrent_retention_days (default 30); migration of existing buckets is not automatic. Nondev db_multi_az and monitoring_db_multi_az default true, with dev remaining single-AZ.
+See [infra acceptance matrix](INFRA-ACCEPTANCE-MATRIX.md). Local metadata may be selected with NOVA_CONFIG_ENV. Nondev profiles are blocked by the current root precondition pending a separate backend. State bootstrap supports state_noncurrent_retention_days (default 30). The reserved state_kms_key_arn must remain empty until a separately reviewed migration; current encryption is AES256. Nondev db_multi_az and monitoring_db_multi_az default true, with dev remaining single-AZ.

@@ -7,17 +7,51 @@ locals {
     local.legacy_state_read_arns,
     [for arn in local.legacy_state_read_arns : "${arn}.tflock"],
   )
-  rebuild_review_metadata_actions = [
-    "ecs:DescribeClusters",
+  # ELB discovery by name requires the describe/list scope. Restrict all
+  # resource-level APIs to NOVA development resources in the selected account.
+  rebuild_review_discovery_actions = [
     "elasticloadbalancing:DescribeLoadBalancers",
     "elasticloadbalancing:DescribeTargetGroups",
-    "iam:GetRole",
-    "ecr:DescribeRepositories",
-    "rds:DescribeDBInstances",
-    "rds:DescribeDBSubnetGroups",
-    "secretsmanager:DescribeSecret",
     "sts:GetCallerIdentity",
   ]
+  rebuild_review_scoped_reads = {
+    ECS = {
+      actions   = ["ecs:DescribeClusters"]
+      resources = [local.ecs_cluster_arn]
+    }
+    IAM = {
+      actions   = ["iam:GetRole"]
+      resources = concat(local.ecs_pass_role_arns, local.ecs_execution_role_arns)
+    }
+    ECR = {
+      actions   = ["ecr:DescribeRepositories"]
+      resources = local.ecr_repository_arns
+    }
+    RDS = {
+      actions = ["rds:DescribeDBInstances"]
+      resources = [
+        "arn:aws:rds:${var.aws_region}:${var.expected_account_id}:db:${local.name}-db",
+        "arn:aws:rds:${var.aws_region}:${var.expected_account_id}:db:${local.name}-monitoring-db",
+      ]
+    }
+    RDSSubnet = {
+      actions = ["rds:DescribeDBSubnetGroups"]
+      resources = [
+        "arn:aws:rds:${var.aws_region}:${var.expected_account_id}:subgrp:${local.name}-db-subnets",
+        "arn:aws:rds:${var.aws_region}:${var.expected_account_id}:subgrp:${local.name}-monitoring-db-subnets",
+      ]
+    }
+    Secrets = {
+      actions = ["secretsmanager:DescribeSecret"]
+      resources = concat(local.secret_arns, [
+        "arn:aws:secretsmanager:${var.aws_region}:${var.expected_account_id}:secret:${local.name}/monitoring/grafana-admin-??????",
+      ])
+    }
+  }
+  rebuild_review_metadata_actions = concat(
+    local.rebuild_review_discovery_actions,
+    flatten([for entry in values(local.rebuild_review_scoped_reads) : entry.actions]),
+  )
   rebuild_review_bucket_actions = ["s3:GetBucketLocation", "s3:GetBucketVersioning", "s3:ListBucket"]
   rebuild_review_object_actions = ["s3:GetObject", "s3:GetObjectVersion"]
 }
@@ -74,10 +108,30 @@ resource "aws_iam_role" "github_actions_rebuild_review" {
 
 data "aws_iam_policy_document" "rebuild_review_permissions" {
   statement {
-    sid       = "ReadOnlyInventoryMetadata"
+    sid       = "ReadOnlyNameDiscovery"
     effect    = "Allow"
-    actions   = local.rebuild_review_metadata_actions
+    actions   = local.rebuild_review_discovery_actions
     resources = ["*"]
+  }
+
+  dynamic "statement" {
+    for_each = local.rebuild_review_scoped_reads
+    content {
+      sid       = "ReadNOVA${statement.key}Metadata"
+      effect    = "Allow"
+      actions   = statement.value.actions
+      resources = distinct(statement.value.resources)
+    }
+  }
+
+  dynamic "statement" {
+    for_each = local.rebuild_review_scoped_reads
+    content {
+      sid           = "DenyOther${statement.key}Metadata"
+      effect        = "Deny"
+      actions       = statement.value.actions
+      not_resources = distinct(statement.value.resources)
+    }
   }
 
   statement {

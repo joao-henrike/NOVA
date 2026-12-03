@@ -25,6 +25,22 @@ class RebuildReviewTests(unittest.TestCase):
         self.assertIn("DenyOtherBucketReads", policy)
         self.assertIn("s3:GetObjectVersion", policy)
 
+    def test_restrictable_metadata_not_in_discovery(self):
+        policy = (ROOT / "bootstrap/github-oidc/rebuild-review.tf").read_text()
+        discovery = policy.split("rebuild_review_discovery_actions = [", 1)[1].split("]", 1)[0]
+        for action in ("iam:GetRole", "secretsmanager:DescribeSecret", "ecr:DescribeRepositories",
+                       "ecs:DescribeClusters", "rds:DescribeDBInstances", "rds:DescribeDBSubnetGroups"):
+            self.assertNotIn(action, discovery)
+            self.assertIn(action, policy)
+        self.assertIn("not_resources = distinct(statement.value.resources)", policy)
+        self.assertIn("local.rebuild_review_scoped_reads", policy)
+
+    def test_state_encryption_migration_is_blocked(self):
+        policy = (ROOT / "bootstrap/main.tf").read_text()
+        self.assertIn('sse_algorithm = "AES256"', policy)
+        self.assertIn('condition     = var.state_kms_key_arn == ""', policy)
+        self.assertIn("prevent_destroy = true", policy)
+
     def test_workflow_is_review_only(self):
         workflow = (ROOT / ".github/workflows/rebuild-dev.yml").read_text()
         for marker in ("workflow_dispatch:", "REBUILD REVIEW", "development-rebuild",

@@ -18,3 +18,9 @@ Provisioning verifies the selected AWS account, exact secret name/ARN and local 
 - Each executor must verify versions, prevent concurrent rotation, maintain rollback evidence, test with sandbox data, require explicit authorization for changes, and never log values. Automatic rotation executors and schedules are not yet implemented.
 
 Run make secret-rotation-review ACCOUNT=<selected-account> only in the later AWS testing phase. Exit 1 blocked, exit 2 review required. No secret values are returned.
+
+## Round 13 — Runtime candidate and narrower review IAM
+
+The CI-only Docker candidate uses read-only roots for Zabbix server/web and Grafana with explicit named writable volumes, running against disposable local PostgreSQL. It checks HTTP/API health, plugin availability, container read-only/running/restart state and database schema existence. It never contacts AWS. It is intentionally not a Fargate configuration: Docker volume copy-up behavior, image-owned configuration paths and POSIX ownership still need verification for the exact ECS images. The candidate may fail; fix observed paths before translating to ECS. Grafana's documented data directory is /var/lib/grafana; Zabbix recommends component-specific allowed volumes (https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/ and https://www.zabbix.com/documentation/7.4/en/manual/installation/containers). No scanner exemption is added.
+
+Review role restrictable reads now use named NOVA resources, with explicit denies for other resources. Unknown legacy names may fail closed; do not widen permissions automatically. ELB name discovery retains wildcard describe scope. Actual IAM policy simulation remains pending.
