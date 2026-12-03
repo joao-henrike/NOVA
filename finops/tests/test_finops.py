@@ -73,6 +73,7 @@ class FinopsTests(unittest.TestCase):
             summary=f.report(db)
             self.assertIsNone(summary["account_billed_usd"])
             self.assertIsNone(summary["project_tagged_billed_usd"])
+            self.assertIsNone(summary["forecast_exceeds_budget"])
             db.close()
 
     def test_account_scoped_database(self):

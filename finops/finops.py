@@ -293,7 +293,7 @@ def report(db,days=30):
       "completed_day_average_usd":round(avg,4) if avg is not None else None,
       "month_forecast_usd":forecast,
       "forecast_formula":"project-tagged MTD + avg completed day * days remaining; illustrative",
-      "budget_usd":budget,"forecast_exceeds_budget":budget is not None and forecast is not None and forecast>budget,
+      "budget_usd":budget,"forecast_exceeds_budget":forecast>budget if budget is not None and forecast is not None else None,
       "by_service_usd":dict(sorted(byservice.items(),key=lambda p:-p[1])),
       "official_pricing":price_data,
       "latest_sample":json.loads(latest[0]) if latest else None,

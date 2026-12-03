@@ -22,6 +22,7 @@ require() { command -v "$1" >/dev/null 2>&1 || { echo "Missing command: $1" >&2;
 preflight() {
   require aws
   [[ "$EXPECTED_ACCOUNT" =~ ^[0-9]{12}$ ]] || { echo "Missing or invalid configured AWS account" >&2; exit 1; }
+  [[ "$EXPECTED_ACCOUNT" == "$(read_value "$ENVFILE" EXPECTED_AWS_ACCOUNT_ID "")" && "$REGION" == "$(read_value "$ENVFILE" AWS_REGION "")" ]] || { echo "Ops overrides disagree with selected deployment metadata" >&2; exit 1; }
   local current
   current="$(aws sts get-caller-identity --query Account --output text --region "$REGION")"
   [[ "$current" == "$EXPECTED_ACCOUNT" ]] || { echo "Wrong AWS account: expected $EXPECTED_ACCOUNT, got $current" >&2; exit 1; }

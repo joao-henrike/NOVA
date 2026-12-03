@@ -27,3 +27,6 @@ Cost Explorer activation and cost allocation tags are external prerequisites. No
 
 ## Remaining Trello acceptance
 INF-16/17: live reviewed plan, state reconciliation and signed-off runtime evidence. INF-18/19: OIDC environment, authorized domain/ACM/HTTPS. INF-26: separate deterministic legacy reconciliation, dry-run only first. INF-20/21/27: sandbox lifecycle/restore tests with approved budget; no active teardown. INF-28/32: branch policy and configuration documentation. INF-33: actual Cost Explorer and budget alert validation. INF-22/23/24/25/29/30/31: production design, risk and cost decisions, isolated acceptance. Proposed INF-37/39/40: live price SKU coverage, persistent collection and least-privilege operator identity. Full account portability and these acceptance tests are not claimed complete.
+
+### Additional safeguards and evidence
+`make infra-audit` records state metadata, ownership, inventory, ECS services and runtime health in a private evidence directory. Exit 1 indicates a failed check, exit 2 an incomplete acceptance (Terraform plan and authenticated flows explicitly skipped). Deployment checkout is bound to account/region/bucket/key; existing unverified cached credentials or bootstrap state require a fresh checkout. No files removed. Ops overrides cannot disagree with selected config. Budget verdict is unknown when no forecast exists.

@@ -52,6 +52,8 @@ actual_account="$(aws sts get-caller-identity --query Account --output text)"
 [ "$actual_account" = "$EXPECTED_AWS_ACCOUNT_ID" ] || fatal "AWS account mismatch. Expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account."
 log "AWS account: $actual_account"
 log "AWS region : $AWS_REGION"
+# Prevent reuse of cached deployment material across accounts.
+bash "$ROOT_DIR/scripts/bind-deployment-scope.sh"
 
 IMAGE_TAG="${DEPLOY_TAG:-$(git rev-parse --short=12 HEAD)}"
 [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || fatal "Invalid deployment image tag: $IMAGE_TAG."

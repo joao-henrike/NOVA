@@ -62,7 +62,7 @@ inventory-cloud:
 
 # Read-only AWS/S3 audit. Detects legacy Terraform ownership before any writes.
 audit-cloud:
-	@set -a; source "${NOVA_CONFIG_ENV:-config/dev.env}"; set +a; python3 scripts/check-cloud-state-ownership.py
+	@set -e; set -a; source "$${NOVA_CONFIG_ENV:-config/dev.env}"; set +a; python3 scripts/check-cloud-state-ownership.py
 
 # Live AWS operations: read-only by default; state changes require explicit ACTION values.
 ACTION ?= menu
@@ -145,3 +145,7 @@ smoke:
 .PHONY: account-config
 account-config:
 	bash scripts/configure-account.sh "$(ACCOUNT)"
+
+.PHONY: infra-audit
+infra-audit:
+	bash scripts/infra-acceptance-readonly.sh
