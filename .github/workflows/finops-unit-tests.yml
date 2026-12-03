@@ -10,6 +10,8 @@ on:
       - "scripts/bind-deployment-scope.sh"
       - "scripts/*ci-aws-config.sh"
       - "scripts/*https*"
+      - "scripts/nova_state_recovery.py"
+      - "scripts/check-cloud-state-ownership.py"
       - "scripts/nova-healthcheck.sh"
       - "ecs.tf"
       - "monitoring.tf"
@@ -25,6 +27,8 @@ on:
       - "scripts/bind-deployment-scope.sh"
       - "scripts/*ci-aws-config.sh"
       - "scripts/*https*"
+      - "scripts/nova_state_recovery.py"
+      - "scripts/check-cloud-state-ownership.py"
       - "scripts/nova-healthcheck.sh"
       - "ecs.tf"
       - "monitoring.tf"
@@ -58,5 +62,8 @@ jobs:
         run: bash scripts/test-ci-aws-config.sh
       - name: HTTPS contracts (offline)
         run: |
-          bash -n scripts/nova-healthcheck.sh scripts/verify-public-https.sh
+          bash -n scripts/nova-healthcheck.sh
+          bash -n scripts/verify-public-https.sh
           python3 -m unittest discover -s finops/tests -p 'test_https_contract.py' -v
+      - name: Legacy state recovery contracts (offline)
+        run: python3 scripts/test-cloud-state-ownership.py

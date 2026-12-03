@@ -149,3 +149,8 @@ account-config:
 .PHONY: infra-audit
 infra-audit:
 	bash scripts/infra-acceptance-readonly.sh
+
+# Read-only versioned state recovery inventory; backup path must not exist.
+.PHONY: state-recovery-review
+state-recovery-review:
+	python3 scripts/nova_state_recovery.py --account "$(ACCOUNT)" --backup-dir "$(BACKUP_DIR)"
