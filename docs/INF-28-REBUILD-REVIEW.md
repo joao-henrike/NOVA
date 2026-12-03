@@ -18,3 +18,5 @@ Review the optional role plan using the account-scoped OIDC bootstrap. Verify th
 For the eventual manual review workflow, confirmation is REBUILD REVIEW followed by the configured account ID. Exit 0 means no legacy instances in the inspected keys; exit 2 means manual review needed. Neither authorizes a rebuild.
 
 A destructive rebuild executor remains unimplemented. Before introducing one, complete INF-26 migration/rollback, INF-21 restore and INF-27 sandbox acceptance. Derive a separate constrained mutation policy from an approved resource/action contract and verify it independently; do not widen this review role or use the CD role for destruction. Preserve the stable AWS deployment until all code is integrated and reviewed.
+
+Round 16: lifecycle capacity and dependency-aware plan guard added. Destructive rebuild remains disabled pending remote state reconciliation, RDS restored data validation, separate mutation role and isolated acceptance. No preview authorizes rebuild.

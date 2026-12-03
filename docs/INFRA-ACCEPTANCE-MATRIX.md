@@ -55,3 +55,6 @@ User's live diagnostic confirms Grafana healthy, database OK, one invalid passwo
 
 ## Round 15 addendum
 Added explicitly approved sandbox RDS restore request with preview hash and revalidation; data checks and live acceptance remain pending. Explicit Grafana cross-zone and independent per-address public probe added. No AWS writes. Previous monitoring follow-up CI: offline passed, Terraform/Compose/backend/CodeQL/workflow/build passed, monitoring compatibility and Checkov failed.
+
+## Round 16 addendum
+Round 15 offline CI: 71/71 tests, HTTPS 4/4, state ownership 10/10. Capacity snapshot, restore checks, known monitoring/ALB dependency guard and saved-plan hashes added. Unknown monitoring JSON remains a blocker for resume; destructive rebuild remains disabled. No live AWS mutation.

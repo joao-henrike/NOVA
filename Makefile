@@ -183,3 +183,7 @@ state-recovery-local-test:
 .PHONY: rds-restore-executor-test
 rds-restore-executor-test:
 	python3 -m unittest discover -s finops/tests -p test_rds_restore_executor.py -v
+
+.PHONY: ops-lifecycle-test
+ops-lifecycle-test:
+	python3 -m unittest discover -s finops/tests -p test_ops_lifecycle.py -v
