@@ -13,6 +13,26 @@ def aws(region, *args):
     return json.loads(p.stdout)
 
 
+def tls_policy(policy, bucket):
+    """Recognize the exact unconditional-on-other-context TLS deny contract.
+    Other semantically equivalent policies require separate manual review.
+    """
+    arn = "arn:aws:s3:::" + bucket
+    for s in policy.get("Statement", []):
+        actions = s.get("Action", [])
+        resources = s.get("Resource", [])
+        if isinstance(actions, str):
+            actions = [actions]
+        if isinstance(resources, str):
+            resources = [resources]
+        if (s.get("Effect") == "Deny" and s.get("Principal") in ("*", {"AWS": "*" }, {"AWS": ["*"]})
+                and "s3:*" in actions and {arn, arn+"/*"} <= set(resources)
+                and s.get("Condition") == {"Bool": {"aws:SecureTransport": "false"}}
+                and not ({"NotAction", "NotResource", "NotPrincipal"} & s.keys())):
+            return True
+    return False
+
+
 def review(call, account, region, bucket):
     if bucket != f"cloudstart-nova-terraform-state-{account}" or region != "us-east-1":
         raise ValueError("Unexpected state scope")
@@ -24,12 +44,17 @@ def review(call, account, region, bucket):
     encryption = call(region, "s3api", "get-bucket-encryption", *common)["ServerSideEncryptionConfiguration"]["Rules"]
     ownership = call(region, "s3api", "get-bucket-ownership-controls", *common)["OwnershipControls"]["Rules"]
     rules = call(region, "s3api", "get-bucket-lifecycle-configuration", *common)["Rules"]
+    location = call(region, "s3api", "get-bucket-location", *common).get("LocationConstraint")
+    policy = json.loads(call(region, "s3api", "get-bucket-policy", *common)["Policy"])
     mode = encryption[0]["ApplyServerSideEncryptionByDefault"]["SSEAlgorithm"]
     retention = next((x.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays") for x in rules
-                      if x["ID"] == "expire-noncurrent-state-versions" and x["Status"] == "Enabled"), None)
-    checks = {"versioning": version.get("Status") == "Enabled",
+                      if x["ID"] == "expire-noncurrent-state-versions" and x["Status"] == "Enabled"
+                      and (x.get("Filter") in ({}, {"Prefix": ""}) or ("Filter" not in x and x.get("Prefix") == ""))), None)
+    checks = {"region": (location or "us-east-1") == region,
+              "deny_insecure_transport": tls_policy(policy, bucket),
+              "versioning": version.get("Status") == "Enabled",
               "public_access_block": all(public.get(k) is True for k in ("BlockPublicAcls","IgnorePublicAcls","BlockPublicPolicy","RestrictPublicBuckets")),
-              "encryption": mode in ("AES256","aws:kms"),
+              "encryption": len(encryption) == 1 and mode in ("AES256","aws:kms"),
               "bucket_owner_enforced": any(x["ObjectOwnership"]=="BucketOwnerEnforced" for x in ownership),
               "noncurrent_retention": isinstance(retention,int) and retention>=30}
     return {"status":"PASS" if all(checks.values()) else "FAIL", "checks":checks,

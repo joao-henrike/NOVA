@@ -67,3 +67,6 @@ Round 17 offline CI 82/82 plus HTTPS 4/4 and state ownership 10/10. Added explic
 
 ## Round 19 addendum
 Round 18 offline 86/86, HTTPS 4/4 and state ownership 10/10. Terraform format failed for finops_budget.tf; spacing corrected from exact CI diff. Checkov 392 pass/1 fail/11 skipped; monitoring compatibility remains failed. Added metadata-only rotation readiness and retired unsafe legacy recovery mutations; no credential rotation or AWS calls performed. Live consumer review, dual credentials, session continuity, secret promotion and rollback remain pending.
+
+## Round 20 addendum
+Round 19 offline 91/91, HTTPS 4/4, ownership 10/10; Terraform static restored to PASS. Checkov and monitoring read-only compatibility remain blocked. Added bucket region/TLS/retention scope checks, read-only RDS recovery inventory and offline reported RTO/RPO drill contract. No state reads, AWS mutation, restore drill, production root or release approval. Production deployment remains disabled.

@@ -13,8 +13,8 @@ def validate(m):
     required = {"commit", "development_account", "production_account", "region",
                 "state_bucket", "state_key", "frontend_digest", "backend_digest",
                 "approved_monthly_usd", "rto_minutes", "rpo_minutes"}
-    if not required.issubset(m):
-        raise ValueError("Missing release metadata")
+    if set(m) != required:
+        raise ValueError("Missing or unexpected release metadata")
     if not re.fullmatch(r"[0-9a-f]{40}", m["commit"]):
         raise ValueError("Expected immutable commit SHA")
     dev, prod = m["development_account"], m["production_account"]
@@ -33,7 +33,8 @@ def validate(m):
             "checks": {"metadata_contract": "PASS", "independent_backend": "SKIP",
                        "image_provenance": "SKIP", "production_oidc": "SKIP",
                        "approved_plan": "SKIP", "restore_drill": "SKIP",
-                       "budget_and_alert_delivery": "SKIP"}}
+                       "budget_and_alert_delivery": "SKIP", "data_invariants": "SKIP",
+                       "rollback_rehearsal": "SKIP", "production_root": "SKIP"}}
 
 
 def main():

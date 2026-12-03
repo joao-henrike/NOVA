@@ -191,3 +191,7 @@ ops-lifecycle-test:
 .PHONY: rotation-readiness
 rotation-readiness:
 	python3 scripts/rotation_readiness.py --account "$(ACCOUNT)"
+
+.PHONY: dr-review
+dr-review:
+	python3 scripts/disaster_recovery_review.py --account "$(ACCOUNT)" --rpo-minutes "$(RPO_MINUTES)" --min-retention-days "$(RETENTION_DAYS)"
