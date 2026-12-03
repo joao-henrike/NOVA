@@ -707,3 +707,62 @@ variable "enable_public_alb" {
     error_message = "The public ALB cannot be disabled while start_application_services is true."
   }
 }
+
+variable "db_multi_az" {
+  description = "Opt-in Multi-AZ for the future isolated non-development application database. Development remains single-AZ."
+  type        = bool
+  default     = true
+}
+
+variable "monitoring_db_multi_az" {
+  description = "Opt-in Multi-AZ for the future isolated non-development monitoring database. Development remains single-AZ."
+  type        = bool
+  default     = true
+}
+
+variable "monitoring_alarm_sns_topic_arn" {
+  description = "Optional existing authorized SNS topic for monitoring incident notifications. Empty disables notification delivery, not alarm evaluation."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.monitoring_alarm_sns_topic_arn == "" || can(regex("^arn:aws:sns:${var.aws_region}:[0-9]{12}:[A-Za-z0-9_-]+$", var.monitoring_alarm_sns_topic_arn))
+    error_message = "Use an existing SNS topic ARN in the selected region."
+  }
+}
+
+variable "finops_enable_budget" {
+  description = "Opt in to separately reviewed AWS Budgets configuration."
+  type        = bool
+  default     = false
+}
+
+variable "finops_monthly_budget_usd" {
+  description = "Explicitly approved monthly USD alert threshold, not a spending cap."
+  type        = number
+  default     = 0
+}
+
+variable "finops_budget_scope" {
+  description = "account-total for standalone/member billing scope, linked-account only after management-account filter compatibility review."
+  type        = string
+  default     = ""
+}
+
+variable "finops_budget_sns_topic_arn" {
+  description = "Existing same-account SNS topic with separately approved Budgets publish policy and confirmed subscription."
+  type        = string
+  default     = ""
+}
+
+variable "monitoring_readonly_candidate" {
+  description = "Opt in only in an isolated sandbox after reviewing wrapper image digests and Fargate mount compatibility. Existing monitoring stays unchanged by default."
+  type        = bool
+  default     = false
+}
+
+variable "monitoring_protected_account_id" {
+  description = "Explicit protected operational account ID; must differ from the selected sandbox account when testing read-only monitoring."
+  type        = string
+  default     = ""
+}

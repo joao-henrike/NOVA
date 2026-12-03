@@ -13,7 +13,7 @@ This document describes the CI and CD workflows currently committed in `.github/
 .github/workflows/rebuild-dev.yml
 ```
 
-The standard CI is the fast blocking gate. `extreme-validation.yml` is the full-system evidence gate. `deploy-dev.yml` performs non-destructive application delivery, while `rebuild-dev.yml` is an explicitly confirmed destructive infrastructure rebuild.
+The standard CI is the fast blocking gate. `extreme-validation.yml` is the full-system evidence gate. `deploy-dev.yml` performs non-destructive application delivery, while `rebuild-dev.yml` is a separately authorized read-only pre-rebuild review.
 
 Legacy `container-ci.yml` and `terraform-lint.yml` workflows were removed so there is a single standard CI source of truth.
 
@@ -121,11 +121,11 @@ Every check writes its own log under the runner temporary directory. The workflo
 
 The final verdict is blocking: a single failed check or skipped check makes the extreme validation workflow fail. The workflow still attempts the remaining independent checks and uploads the complete evidence report. A successful job therefore means every recorded check actually executed and passed.
 
-The extreme validation workflow runs on pushes to `Joao` and manual dispatch only; it does not run on pull requests because its job has `id-token: write` for an optional live, read-only AWS plan. Standard CI remains the PR gate. Extreme validation does not destroy or apply AWS infrastructure. Destructive end-to-end reconstruction remains isolated to `rebuild-dev.yml` and requires explicit `REBUILD` confirmation.
+The extreme validation workflow runs on pushes to `Joao` and manual dispatch only; it does not run on pull requests because its job has `id-token: write` for an optional live, read-only AWS plan. Standard CI remains the PR gate. Extreme validation does not destroy or apply AWS infrastructure. Destructive end-to-end reconstruction is not enabled; `rebuild-dev.yml` now performs read-only review.
 
 ## CD — Development
 
-deploy-dev.yml is restricted to branch Joao and the GitHub development Environment. The job is guarded by the presence of the AWS_CD_ROLE_ARN repository variable. TF_STATE_BUCKET is optional because the workflow has a committed development default.
+deploy-dev.yml is restricted to branch Joao and the GitHub development Environment. The job validates explicit EXPECTED_AWS_ACCOUNT_ID, TF_STATE_BUCKET and AWS_CD_ROLE_ARN before OIDC. No hardcoded account fallback is accepted.
 
 The push trigger is intentionally narrow. It includes application runtime assets, backend source/migrations and Docker build inputs, frontend public assets/Nginx configuration and Docker build inputs, and docker-compose.yml. A change to documentation, Terraform, deployment scripts, or workflow definitions alone does not trigger a push deployment. workflow_dispatch can be used for an explicit manual development deployment.
 
@@ -182,20 +182,17 @@ ALB / API / DB / Grafana smoke tests
 
 ### AWS authentication and GitHub configuration
 
-The workflow uses GitHub OIDC with id-token: write instead of long-lived AWS access keys. It rejects any AWS account other than 760396521507.
+The workflow uses GitHub OIDC with id-token: write instead of long-lived AWS access keys. It rejects any AWS account other than the explicitly selected account.
 
-Required repository variable:
+Required Environment variables (or reviewed repository defaults):
 
 ```text
 AWS_CD_ROLE_ARN
+EXPECTED_AWS_ACCOUNT_ID
+TF_STATE_BUCKET
 ```
 
-Optional repository variables:
-
-```text
-TF_STATE_BUCKET       (default: cloudstart-nova-terraform-state-760396521507)
-TERRAFORM_AWS_REGION  (default: us-east-1; deploy-dev.yml only)
-```
+The supported region is us-east-1. Optional TLS settings: NOVA_ACM_CERTIFICATE_ARN and NOVA_ALB_DOMAIN_NAME.
 
 Required GitHub Environment secret for normal CD:
 
@@ -217,24 +214,7 @@ In GitHub, open **Settings → Environments → development → Deployment branc
 
 #### One-time role provisioning
 
-Use an AWS CLI identity already authorized to create IAM OIDC providers and roles in account `760396521507`. From the repository root:
-
-```bash
-aws sts get-caller-identity
-bash scripts/bootstrap-github-oidc-role.sh CREATE_GITHUB_OIDC_ROLE
-```
-
-Review the displayed Terraform plan before applying. The stack reuses an existing GitHub OIDC provider read-only (or creates one only when absent) and creates a scoped role named `cloudstart-nova-github-actions-cd`. It never imports or modifies a shared provider. It does not create the application state bucket or modify the NOVA VPC/RDS/ECS stack. Keep `bootstrap/github-oidc/terraform.tfstate` private; it is ignored by Git.
-
-The bootstrap script publishes the role ARN as a **repository Actions variable** when `gh` is authenticated and has Variables write permission. It refuses to overwrite a different existing value. If it cannot publish automatically, use:
-
-```bash
-gh variable set AWS_CD_ROLE_ARN \\
-  --repo joao-henrike/NOVA \\
-  --body "$(terraform -chdir=bootstrap/github-oidc output -raw github_actions_cd_role_arn)"
-```
-
-Verify it with `gh variable get AWS_CD_ROLE_ARN --repo joao-henrike/NOVA`. Never place the ARN in tracked source files.
+Use an authorized AWS CLI identity in the explicitly selected account. Generate account metadata with `make account-config ACCOUNT=<account>`, export the printed NOVA_CONFIG_ENV and follow [the account scope runbook](CI-AWS-ACCOUNT-SCOPE.md). The bootstrap uses private account-scoped local state, rejects delete/replacement plans, and requires account-bound plan approval. It prints the non-secret settings but never modifies GitHub variables automatically. Preserve the bootstrap state securely; existing legacy state requires reviewed migration.
 
 The role deliberately does not have permission to create the Terraform state bucket. Prepare/verify the canonical bucket separately before enabling CD. The GitHub workflow calls `scripts/ensure-terraform-state.sh --verify-only`; local `make deploy` retains the separate state-bootstrap capability.
 
@@ -242,15 +222,15 @@ The role policy scopes state object access to `cloudstart/dev/terraform.tfstate`
 
 The `GRAFANA_ADMIN_PASSWORD` GitHub Environment secret must exist in `development`. Once the repository variable and Environment are configured, rerun Extreme Validation and confirm that its nine AWS checks execute rather than show `SKIP`.
 
-#### Destructive rebuild
+#### Isolated rebuild review
 
-The manual rebuild workflow no longer uses `AWS_CD_ROLE_ARN`. It requires a separate `AWS_REBUILD_ROLE_ARN` repository variable and the `development-rebuild` Environment. Configure that Environment with branch restriction to `Joao` and required reviewers. The OIDC bootstrap stack above does not create this destructive role; keep its permissions separate from the normal CD role.
+The workflow uses the optional read-only AWS_REBUILD_ROLE_ARN and protected development-rebuild Environment, restricted to Joao and required reviewers. The destructive executor is not implemented. Follow [INF-28](INF-28-REBUILD-REVIEW.md); review readiness is disabled by default.
 
 ## Application deployment safety
 
 The development CD pipeline does not blindly apply every Terraform difference.
 
-It creates a saved plan and allows only the known application/monitoring task definitions and services, frontend/backend autoscaling targets, purpose-specific ECS execution roles/policies, the dedicated no-ingress database-task security group/rules, and the five CloudWatch log groups. It rejects every unlisted resource change and every delete action. The local deploy script and manual rebuild workflow enforce the same explicit allowlist.
+It creates a saved plan and allows only the known application/monitoring task definitions and services, frontend/backend autoscaling targets, purpose-specific ECS execution roles/policies, the dedicated no-ingress database-task security group/rules, and the five CloudWatch log groups. It rejects every unlisted resource change and every delete action. The local deploy and development CD paths enforce explicit allowlists; the rebuild review does not apply a plan.
 
 During an application release, Terraform registers the new frontend/backend task definitions but does not switch the live service revisions. The deployment paths then perform database bootstrap, Alembic migration, and post-migration runtime grants before calling `scripts/activate-application-services.sh`. The helper updates both ECS services, preserves running desired capacity (or uses the configured initial count when a service is at zero), restores autoscaling bounds, waits for all application/monitoring services to stabilize, and verifies that ECS retained the requested task-definition ARNs. During first deployment the frontend/backend services are created at zero tasks and start only after migrations.
 

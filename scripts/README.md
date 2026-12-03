@@ -68,7 +68,7 @@ set +a
 aws sts get-caller-identity
 ```
 
-Confirm the account is `760396521507` and the region is the intended development region. Never copy access keys or secret values into this folder or tracked files.
+Confirm the account matches the selected account metadata and the region is the intended development region. Never copy access keys or secret values into this folder or tracked files.
 
 ## Destructive teardown
 

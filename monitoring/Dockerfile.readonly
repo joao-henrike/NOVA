@@ -1,0 +1,10 @@
+# CI candidate only. Explicit VOLUME declarations permit ECS Fargate copy-up
+# when mounted at the exact matching container path. Preserve upstream users.
+FROM zabbix/zabbix-server-pgsql:alpine-7.4.15 AS zabbix-server
+VOLUME ["/etc/zabbix","/run/zabbix","/tmp","/var/lib/zabbix"]
+
+FROM zabbix/zabbix-web-nginx-pgsql:alpine-7.4.15 AS zabbix-web
+VOLUME ["/etc/zabbix","/etc/nginx","/var/lib/nginx","/var/lib/php/session","/run","/tmp"]
+
+FROM grafana/grafana:13.2.3 AS grafana
+VOLUME ["/var/lib/grafana","/tmp"]

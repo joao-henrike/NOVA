@@ -39,9 +39,13 @@ jobs:
           --health-retries 20
     env:
       AWS_REGION: us-east-1
-      EXPECTED_AWS_ACCOUNT_ID: "760396521507"
+      EXPECTED_AWS_ACCOUNT_ID: ${{ vars.EXPECTED_AWS_ACCOUNT_ID }}
       AWS_CD_ROLE_ARN: ${{ vars.AWS_CD_ROLE_ARN }}
-      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || 'cloudstart-nova-terraform-state-760396521507' }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      NOVA_CI_ROLE_ARN: ${{ vars.AWS_CD_ROLE_ARN }}
+      NOVA_CI_MODE: cd
+      TF_VAR_acm_certificate_arn: ${{ vars.NOVA_ACM_CERTIFICATE_ARN }}
+      TF_VAR_alb_domain_name: ${{ vars.NOVA_ALB_DOMAIN_NAME }}
       DATABASE_URL: postgresql+psycopg://cloudstart_admin:postgres-extreme-ci-only@127.0.0.1:5432/cloudstart
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"
@@ -182,9 +186,11 @@ jobs:
           run_check workflow_destructive_confirmation bash -c 'grep -q "CONFIRMATION" .github/workflows/rebuild-dev.yml && grep -q "REBUILD" .github/workflows/rebuild-dev.yml'
           run_check workflow_rebuild_separate_role bash -c 'grep -q "AWS_REBUILD_ROLE_ARN" .github/workflows/rebuild-dev.yml && grep -q "development-rebuild" .github/workflows/rebuild-dev.yml'
           run_check workflow_cd_role_not_used_for_rebuild bash -c '! grep -q "AWS_CD_ROLE_ARN" .github/workflows/rebuild-dev.yml'
-          run_check workflow_generated_grafana_password_masked bash -c 'grep -qF "::add-mask::" .github/workflows/extreme-validation.yml && grep -qF "::add-mask::" .github/workflows/rebuild-dev.yml'
+          run_check workflow_generated_grafana_password_masked bash -c 'grep -qF "::add-mask::" .github/workflows/extreme-validation.yml'
           run_check workflow_cd_state_verify_only bash -c 'grep -q "scripts/ensure-terraform-state.sh --verify-only" .github/workflows/deploy-dev.yml'
           run_check github_oidc_immutable_subject_contract bash scripts/test-github-oidc-subject.sh
+          run_check github_ci_account_scope bash scripts/test-ci-aws-config.sh
+          run_check rebuild_review_contract python3 -m unittest discover -s finops/tests -p test_rebuild_review.py
           run_check workflow_permissions_present bash -c 'grep -RIn "permissions:" .github/workflows/*.yml >/dev/null'
 
           echo "### LOCAL AUTOMATION CONTRACT"
@@ -283,9 +289,15 @@ jobs:
           [ "$ANALYZE_OUTCOME" = "success" ] || rc=1
           record_external_result codeql "$rc"
 
+      - name: Validate AWS configuration before OIDC
+        id: aws_config
+        if: env.AWS_CD_ROLE_ARN != ''
+        continue-on-error: true
+        run: bash scripts/validate-ci-aws-config.sh
+
       - name: Configure AWS OIDC
         id: aws_oidc
-        if: env.AWS_CD_ROLE_ARN != ''
+        if: steps.aws_config.outcome == 'success'
         continue-on-error: true
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
         with:

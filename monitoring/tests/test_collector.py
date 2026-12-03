@@ -63,6 +63,22 @@ class CollectorTests(unittest.TestCase):
         self.assertIsNone(collector.row("host", "item", float("nan"), 1))
         self.assertEqual(collector.row("host", "item", 0, 1)["value"], "0.0")
 
+    def test_coverage_distinguishes_missing_stale_and_ineligible(self):
+        spec = {"dimensions": {"ServiceName": "nova"}, "period": 300}
+        specs = {"fresh": spec, "stale": spec, "missing": spec,
+                 "ineligible": {**spec, "dimensions": {"ServiceName": None}}}
+        counts = collector.coverage(specs, {"fresh": {9990: 0}, "stale": {8000: 12},
+                    "unknown": {9990: 5}, "ineligible": {9990: 5}}, 10000)
+        self.assertEqual(counts, {"expected": 3, "available": 2, "not_applicable": 1,
+                                  "missing": 1, "stale": 1, "fresh": 1})
+
+    def test_no_data_does_not_become_success(self):
+        spec = {"dimensions": {}, "period": 300}
+        result = collector.coverage({"a": spec}, {"a": {}}, 10000)
+        self.assertEqual(result["missing"], 1)
+        self.assertEqual(result["fresh"], 0)
+        self.assertEqual(collector.coverage({"a": spec}, {"a": {10001: 2}}, 10000)["fresh"], 0)
+
     def test_metric_data_parsing(self):
         import xml.etree.ElementTree as ET
         import datetime as dt

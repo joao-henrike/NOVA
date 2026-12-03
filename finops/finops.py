@@ -4,6 +4,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -15,15 +16,19 @@ from urllib.parse import urlparse
 # Also support importlib-based unit tests launched from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pricing
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from nova_config import load_config
 
-REGION = "us-east-1"
-ACCOUNT = "996560371158"
+CONFIG = load_config()
+REGION = CONFIG["AWS_REGION"]
+ACCOUNT = CONFIG["EXPECTED_AWS_ACCOUNT_ID"]
 PREFIX = "cloudstart-dev"
 CLUSTER = PREFIX + "-cluster"
 SERVICES = ("frontend", "backend", "monitoring")
 GROUPS = tuple("/ecs/" + PREFIX + "/" + s for s in SERVICES)
 ROOT = Path(__file__).resolve().parent
-DB = ROOT.parent / ".deploy" / "finops" / "data.sqlite3"
+DB = Path(os.environ.get("NOVA_FINOPS_DB", str(ROOT.parent / ".deploy" / "finops" / ACCOUNT / REGION / "data.sqlite3")))
+BILLING_SCOPE_VERSION = "linked-account-v1"
 
 def now():
     return dt.datetime.now(dt.timezone.utc)
@@ -53,8 +58,10 @@ def guard():
 def storage(path):
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(path.parent, 0o700)
+    if path.parent.is_symlink(): raise RuntimeError("Database directory cannot be symlink")
+    if path.parent.stat().st_mode & 0o077: raise RuntimeError("Use a dedicated private database directory (0700)")
     if path.is_symlink(): raise RuntimeError("Database path cannot be symlink")
+    os.umask(0o077)
     db = sqlite3.connect(str(path), timeout=15, check_same_thread=False)
     os.chmod(path, 0o600)
     db.execute("PRAGMA journal_mode=WAL")
@@ -68,6 +75,18 @@ def storage(path):
          at TEXT PRIMARY KEY, payload TEXT NOT NULL)""")
     return db
 
+def bind_account(db, account=ACCOUNT, region=REGION):
+    scope = account + ":" + region
+    previous = meta(db, "account_scope")
+    if previous == scope:
+        return
+    if previous or any(db.execute("SELECT 1 FROM " + table + " LIMIT 1").fetchone()
+                       for table in ("cost", "samples", "pricing_snapshots", "meta")):
+        raise RuntimeError("Database belongs to another or unverified account; use a fresh account-scoped database")
+    with db:
+        db.execute("INSERT INTO meta VALUES (?,?)", ("account_scope", scope))
+
+
 def meta(db,key):
     row=db.execute("SELECT value FROM meta WHERE key=?",(key,)).fetchone()
     return row[0] if row else None
@@ -75,9 +94,11 @@ def meta(db,key):
 def billing(days):
     end=now().date()+dt.timedelta(days=1)
     start=end-dt.timedelta(days=days)
+    account_filter = {"Dimensions":{"Key":"LINKED_ACCOUNT","Values":[ACCOUNT],"MatchOptions":["EQUALS"]}}
     scopes={
-       "account":None,
+       "account":account_filter,
        "project_tagged":{"And":[
+           account_filter,
            {"Tags":{"Key":"Project","Values":["cloudstart"],"MatchOptions":["EQUALS"]}},
            {"Tags":{"Key":"Environment","Values":["dev"],"MatchOptions":["EQUALS"]}}
        ]}
@@ -85,7 +106,8 @@ def billing(days):
     rows=[]
     for scope,flt in scopes.items():
         token=None
-        while True:
+        seen=set()
+        for _ in range(100):
             kwargs={"time_period":{"Start":start.isoformat(),"End":end.isoformat()},
                     "granularity":"DAILY","metrics":["UnblendedCost"],
                     "group_by":[{"Type":"DIMENSION","Key":"SERVICE"}]}
@@ -96,26 +118,51 @@ def billing(days):
                 for group in period.get("Groups",[]):
                     cost=group["Metrics"]["UnblendedCost"]
                     if cost.get("Unit")!="USD": raise RuntimeError("CE unit differs from USD")
-                    rows.append((period["TimePeriod"]["Start"],scope,
-                                 group["Keys"][0],float(cost["Amount"]),
-                                 int(period.get("Estimated",True))))
+                    amount=float(cost["Amount"])
+                    day=period["TimePeriod"]["Start"]
+                    if not math.isfinite(amount) or not start.isoformat() <= day < end.isoformat():
+                        raise RuntimeError("Invalid Cost Explorer amount or date")
+                    rows.append((day,scope,group["Keys"][0],amount,int(period.get("Estimated",True))))
             token=response.get("NextPageToken")
             if not token: break
+            if token in seen: raise RuntimeError("Cost Explorer pagination loop")
+            seen.add(token)
+        else:
+            raise RuntimeError("Cost Explorer pagination exceeded reviewed limit")
+    if len({r[:3] for r in rows}) != len(rows):
+        raise RuntimeError("Duplicate Cost Explorer rows")
     return rows
 
 def refresh_billing(db,days,force=False):
     previous=meta(db,"billing_at")
-    if previous and not force:
+    if previous and meta(db,"billing_scope_version")==BILLING_SCOPE_VERSION and not force and int(meta(db,"billing_days") or 0) >= days:
         try:
             if (now()-dt.datetime.fromisoformat(previous.replace("Z","+00:00"))).total_seconds()<3600:
-                return "cached"
+                return "partial" if int(meta(db,"billing_missing_completed_scope_days") or 0)>0 else "cached"
         except ValueError: pass
     rows=billing(days)
-    start=(now().date()+dt.timedelta(days=1)-dt.timedelta(days=days)).isoformat()
+    scopes={r[1] for r in rows}
+    if scopes != {"account","project_tagged"}:
+        raise RuntimeError("One or both billing scopes unavailable; retained previous data")
+    observed_days={(r[0],r[1]) for r in rows}
+    expected_days={((now().date()-dt.timedelta(days=i)).isoformat(),scope)
+                   for i in range(1,days) for scope in ("account","project_tagged")}
     with db:
-        db.execute("DELETE FROM cost WHERE day>=?",(start,))
+        if meta(db,"billing_scope_version")!=BILLING_SCOPE_VERSION:
+            # Preserve older unverified payer-scope data, but never mix it with
+            # explicitly linked-account billing.
+            db.execute("CREATE TABLE IF NOT EXISTS cost_legacy_unverified(day TEXT, scope TEXT, service TEXT, usd REAL, estimated INTEGER)")
+            db.execute("INSERT INTO cost_legacy_unverified SELECT * FROM cost")
+            db.execute("DELETE FROM cost")
+        for day,scope in observed_days:
+            db.execute("DELETE FROM cost WHERE day=? AND scope=?",(day,scope))
         db.executemany("INSERT INTO cost(day,scope,service,usd,estimated) VALUES(?,?,?,?,?)",rows)
         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",("billing_at",iso(now())))
+        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",("billing_days",str(days)))
+        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",("billing_scope_version",BILLING_SCOPE_VERSION))
+        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",("billing_missing_completed_scope_days",str(len(expected_days-observed_days))))
+    if expected_days-observed_days:
+        return "partial"
     return "refreshed"
 
 def metric(namespace,metric_name,dimensions):
@@ -255,37 +302,48 @@ def report(db,days=30):
     project=[x for x in rows if x["scope"]=="project_tagged"]
     account=[x for x in rows if x["scope"]=="account"]
     today=now().date()
+    month_start=today.replace(day=1).isoformat()
+    month_project=[x for x in costs(db, (today-today.replace(day=1)).days+1) if x["scope"]=="project_tagged"]
     perday={}
-    for x in project:
-        if x["day"]<today.isoformat():
+    for x in month_project:
+        if month_start<=x["day"]<today.isoformat():
             perday[x["day"]]=perday.get(x["day"],0)+x["usd"]
-    avg=sum(perday.values())/len(perday) if perday else None
+    # Missing days and unactivated tags must not be silently treated as zero.
+    expected_days=(today-today.replace(day=1)).days
+    avg=sum(perday.values())/len(perday) if perday and len(perday)==expected_days else None
     next_month=dt.date(today.year+(today.month==12),today.month%12+1,1)
     remaining=max(0,(next_month-today).days-1)
-    mtd=sum(x["usd"] for x in project if x["day"].startswith(today.strftime("%Y-%m")))
-    forecast=round(mtd+avg*remaining,2) if avg is not None else None
+    mtd=sum(x["usd"] for x in month_project)
+    forecast=round(mtd+avg*(remaining+(today.isoformat() not in {x["day"] for x in month_project})),2) if avg is not None else None
     byservice={}
     for x in project: byservice[x["service"]]=byservice.get(x["service"],0)+x["usd"]
     newest_price=db.execute("SELECT payload FROM pricing_snapshots ORDER BY at DESC LIMIT 1").fetchone()
     price_data=json.loads(newest_price[0]) if newest_price else None
     budget_env=os.environ.get("NOVA_FINOPS_MONTHLY_BUDGET_USD")
     budget=float(budget_env) if budget_env else None
+    if budget is not None and (not math.isfinite(budget) or budget <= 0):
+        raise ValueError("Monthly budget must be a positive finite USD value")
     return {
       "timestamp_utc":iso(now()),"period_days":days,"currency":"USD","billing_metric":"UnblendedCost",
       "billing_refreshed_at":meta(db,"billing_at"),
-      "account_billed_usd":round(sum(x["usd"] for x in account),4),
-      "project_tagged_billed_usd":round(sum(x["usd"] for x in project),4),
+      "billing_status":(json.loads(latest[0]).get("billing_status") if latest else "unavailable"),
+      "billing_scope_verified":meta(db,"billing_scope_version")==BILLING_SCOPE_VERSION,
+      "billing_missing_completed_scope_days":int(meta(db,"billing_missing_completed_scope_days")) if meta(db,"billing_missing_completed_scope_days") is not None else None,
+      "completed_month_days_observed":len(perday),
+      "completed_month_days_expected":expected_days,
+      "account_billed_usd":round(sum(x["usd"] for x in account),4) if account else None,
+      "project_tagged_billed_usd":round(sum(x["usd"] for x in project),4) if project else None,
       "completed_day_average_usd":round(avg,4) if avg is not None else None,
       "month_forecast_usd":forecast,
       "forecast_formula":"project-tagged MTD + avg completed day * days remaining; illustrative",
-      "budget_usd":budget,"forecast_exceeds_budget":budget is not None and forecast is not None and forecast>budget,
+      "budget_usd":budget,"forecast_exceeds_budget":forecast>budget if budget is not None and forecast is not None else None,
       "by_service_usd":dict(sorted(byservice.items(),key=lambda p:-p[1])),
       "official_pricing":price_data,
       "latest_sample":json.loads(latest[0]) if latest else None,
       "disclaimer":[
         "Cost Explorer data has ingestion delay and may be estimated; it is not a realtime invoice.",
         "Project cost allocation requires activated cost allocation tags; untagged charges are not included.",
-        "The account total includes unrelated resources; project tags may have gaps.",
+        "The account total includes unrelated resources; project tags may have gaps. Legacy totals without explicit linked-account provenance are unverified. Partial refreshes retain older observations.",
         "CloudWatch and ECS telemetry are recent usage observations, not USD costs per second.",
         "Forecast is a naive historical run-rate, not an AWS guarantee; taxes/credits/discounts vary.",
         "Cost Explorer and other AWS API calls may incur fees."
@@ -331,14 +389,27 @@ def main():
     price=sub.add_parser("pricing",help="Fetch official AWS public SKU rates; optional existing Calculator estimate")
     price.add_argument("--calculator-id",default=os.environ.get("NOVA_FINOPS_CALCULATOR_ID"))
     price.add_argument("--force",action="store_true")
+    b=sub.add_parser("budget-review",help="Inspect an existing AWS Budget and notifications without modifying them")
+    b.add_argument("--name",required=True)
+    b.add_argument("--max-usd",required=True,type=float)
     args=p.parse_args()
     if hasattr(args,"days") and not 1<=args.days<=90:p.error("days must be 1..90")
     if args.action=="watch" and args.interval<300:p.error("interval must be >=300s")
     if args.action=="serve" and not 1024<=args.port<=65535:p.error("invalid port")
     try:
+        if args.action in ("collect", "watch", "pricing", "budget-review"):
+            guard()
+        if args.action=="budget-review":
+            import budget_review
+            outcome=budget_review.review(aws, ACCOUNT, args.name, args.max_usd)
+            print(json.dumps(outcome, indent=2))
+            return 0 if outcome["status"]=="PASS" else 2
         db=storage(args.db)
+        bind_account(db)
         if args.action=="collect":
-            print(json.dumps(collect(db,args.days,args.logs,args.force_billing),indent=2))
+            sample=collect(db,args.days,args.logs,args.force_billing)
+            print(json.dumps(sample,indent=2))
+            if sample["errors"] or sample["billing_status"]=="partial": return 2
         elif args.action=="report":
             print(json.dumps(report(db,args.days),indent=2))
         elif args.action=="serve":

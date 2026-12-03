@@ -87,21 +87,28 @@ resource "aws_db_instance" "monitoring" {
   storage_type          = "gp3"
   storage_encrypted     = true
 
-  multi_az               = false
+  multi_az               = var.environment != "dev" && var.monitoring_db_multi_az
   publicly_accessible    = false
   db_subnet_group_name   = aws_db_subnet_group.monitoring.name
   vpc_security_group_ids = [aws_security_group.monitoring_db.id]
 
-  backup_retention_period    = var.monitoring_db_backup_retention_period
+  backup_retention_period    = var.environment == "dev" ? var.monitoring_db_backup_retention_period : max(7, var.monitoring_db_backup_retention_period)
   backup_window              = "04:00-05:00"
   maintenance_window         = "sun:05:00-sun:06:00"
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
 
-  deletion_protection = var.rds_deletion_protection
-  skip_final_snapshot = var.environment != "prod"
+  lifecycle {
+    precondition {
+      condition     = var.environment == "dev"
+      error_message = "This root is bound to the development backend. Use a separately reviewed non-development root and state before provisioning staging or production."
+    }
+  }
 
-  final_snapshot_identifier = var.environment == "prod" ? "${local.name}-monitoring-final" : null
+  deletion_protection = var.environment != "dev" || var.rds_deletion_protection
+  skip_final_snapshot = var.environment == "dev"
+
+  final_snapshot_identifier = var.environment != "dev" ? "${local.name}-monitoring-final" : null
 
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-db"
@@ -147,6 +154,8 @@ resource "aws_secretsmanager_secret_version" "grafana_admin" {
 
 resource "aws_lb_target_group" "grafana" {
   count = var.enable_public_alb ? 1 : 0
+
+  load_balancing_cross_zone_enabled = "true"
 
   name        = substr("${local.name}-grafana-tg", 0, 32)
   port        = var.grafana_container_port
@@ -350,6 +359,35 @@ resource "aws_s3_object" "monitoring_dashboards" {
   depends_on   = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
 }
 
+# Candidate mount paths match the isolated Docker runtime test and wrapper images.
+locals {
+  monitoring_readonly_mounts = {
+    zabbix-server = {
+      etc     = "/etc/zabbix"
+      runtime = "/run/zabbix"
+      tmp     = "/tmp"
+      data    = "/var/lib/zabbix"
+    }
+    zabbix-web = {
+      etc          = "/etc/zabbix"
+      nginx-etc    = "/etc/nginx"
+      nginx-data   = "/var/lib/nginx"
+      php-sessions = "/var/lib/php/session"
+      runtime      = "/run"
+      tmp          = "/tmp"
+    }
+    grafana = {
+      data = "/var/lib/grafana"
+      tmp  = "/tmp"
+    }
+  }
+  monitoring_readonly_volumes = merge([
+    for container, paths in local.monitoring_readonly_mounts : {
+      for name, path in paths : "${container}-${name}" => path
+    }
+  ]...)
+}
+
 resource "aws_ecs_task_definition" "monitoring" {
   family                   = "${local.name}-monitoring"
   network_mode             = "awsvpc"
@@ -359,6 +397,36 @@ resource "aws_ecs_task_definition" "monitoring" {
   execution_role_arn       = aws_iam_role.ecs_monitoring_execution.arn
   task_role_arn            = aws_iam_role.ecs_monitoring_task.arn
 
+  volume {
+    name = "grafana-db-init-tmp"
+  }
+
+  volume {
+    name = "monitoring-bootstrap-tmp"
+  }
+
+  dynamic "volume" {
+    for_each = var.monitoring_readonly_candidate ? local.monitoring_readonly_volumes : {}
+    content {
+      name = volume.key
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = !var.monitoring_readonly_candidate || (
+        var.environment == "dev" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+        alltrue([
+          for image in [var.zabbix_server_image, var.zabbix_web_image, var.grafana_image] :
+          can(regex("^${data.aws_caller_identity.current.account_id}\\.dkr\\.ecr\\.${var.aws_region}\\.amazonaws\\.com/[^@]+@sha256:[0-9a-f]{64}$", image))
+        ])
+      )
+      error_message = "Read-only candidate requires a distinct protected account ID, dev sandbox and reviewed same-account ECR wrapper image digests."
+    }
+  }
+
   container_definitions = jsonencode([
     {
       name      = "zabbix-server"
@@ -366,6 +434,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 512
       memory    = 1024
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["zabbix-server"] : {
+          sourceVolume  = "zabbix-server-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+      ] : []
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -421,6 +498,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 256
       memory    = 512
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["zabbix-web"] : {
+          sourceVolume  = "zabbix-web-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+      ] : []
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -496,9 +582,16 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 0
       memory    = 128
 
+      readonlyRootFilesystem = true
+      mountPoints = [{
+        sourceVolume  = "grafana-db-init-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+      }]
+
       entryPoint = ["/bin/sh", "-ec"]
       command = [<<-SCRIPT
-        export PGSSLMODE=require
+        export PGSSLMODE=require PSQL_HISTORY=/dev/null
         for i in $(seq 1 60); do
           if psql -X -Atqc 'SELECT 1' >/dev/null 2>&1; then break; fi
           sleep 5
@@ -541,6 +634,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 256
       memory    = 1024
 
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["grafana"] : {
+          sourceVolume  = "grafana-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+      ] : []
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -560,6 +662,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       ]
 
       environment = [
+        { name = "GF_LOG_MODE", value = "console" },
         { name = "GF_DATABASE_TYPE", value = "postgres" },
         { name = "GF_DATABASE_HOST", value = "${aws_db_instance.monitoring.address}:5432" },
         { name = "GF_DATABASE_NAME", value = "nova_grafana" },
@@ -569,7 +672,11 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "GF_DATABASE_MAX_IDLE_CONN", value = "5" },
         {
           name  = "GF_SERVER_ROOT_URL"
-          value = "%(protocol)s://%(domain)s/grafana/"
+          value = var.acm_certificate_arn != "" ? "https://${var.alb_domain_name}/grafana/" : "%(protocol)s://%(domain)s/grafana/"
+        },
+        {
+          name  = "GF_SECURITY_COOKIE_SECURE"
+          value = tostring(var.acm_certificate_arn != "")
         },
         {
           name  = "GF_SERVER_SERVE_FROM_SUB_PATH"
@@ -621,6 +728,13 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 0
       memory    = 512
 
+      readonlyRootFilesystem = true
+      mountPoints = [{
+        sourceVolume  = "monitoring-bootstrap-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+      }]
+
       restartPolicy = {
         enabled              = true
         restartAttemptPeriod = 60
@@ -641,6 +755,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
 
       environment = [
+        { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
         { name = "MONITOR_BOOTSTRAP_SCRIPT_B64", value = filebase64("${path.module}/monitoring/bootstrap.py") },
         { name = "NOVA_COLLECTOR_SCRIPT_B64", value = base64gzip(file("${path.module}/monitoring/collector.py")) },
         { name = "NOVA_ZABBIX_CATALOG_B64", value = base64gzip(jsonencode(local.nova_zabbix_catalog)) },

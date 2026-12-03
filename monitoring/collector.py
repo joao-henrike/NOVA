@@ -134,6 +134,10 @@ def inventory(catalog, variables):
     for key, unit in (("heartbeat", "short"), ("cycle.ok", "short"),
                       ("cloudwatch.series.available", "short"),
                       ("cloudwatch.series.expected", "short"),
+                      ("cloudwatch.series.not_applicable", "short"),
+                      ("cloudwatch.series.missing", "short"),
+                      ("cloudwatch.series.stale", "short"),
+                      ("cloudwatch.series.fresh", "short"),
                       ("source.errors", "short")):
         items[(CONTROL, "nova.collector." + key)] = ("NOVA collector " + key, unit)
     return specs, items, docs
@@ -345,6 +349,7 @@ def ensure_triggers(z, interval):
         ("NOVA collector heartbeat missing", "nodata(/"+host+"/nova.collector.heartbeat,"+str(interval*3)+"s)=1", 4),
         ("NOVA collector source failure", "last(/"+host+"/nova.collector.cycle.ok)=0", 3),
         ("NOVA collector no CloudWatch series", "max(/"+host+"/nova.collector.cloudwatch.series.available,#2)=0", 3),
+        ("NOVA collector no fresh CloudWatch series", "max(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=0", 3),
     ]
     for desc, expression, priority in checks:
         old = z.call("trigger.get", {"filter": {"description": [desc]}, "output": ["triggerid", "expression"]})
@@ -600,6 +605,37 @@ def nat_ratios(specs, values, now, out):
             put(out, key, 100*numer/denom, ts)
 
 
+def coverage(specs, values, clock):
+    """Classify current observations, not historical cursor state.
+    No metric is fabricated when CloudWatch returns no complete datapoints.
+    A missing result can be delayed, partial, absent or unavailable.
+    """
+    eligible = {k for k, s in specs.items() if all(s["dimensions"].values())}
+    available = eligible.intersection(k for k, data in values.items() if data)
+    fresh = {k for k in available
+             if any(0 <= clock - ts <= max(900, int(specs[k]["period"]) * 3)
+                    for ts in values[k])}
+    return {"expected": len(eligible), "available": len(available),
+            "not_applicable": len(specs) - len(eligible),
+            "missing": len(eligible - available), "stale": len(available - fresh),
+            "fresh": len(fresh)}
+
+
+def emit_cycle(status, counts, errors, clock):
+    # JSON is intentionally restricted to counters and status, never credentials.
+    print(json.dumps({"event": "nova_monitoring_cycle", "status": status,
+                      "timestamp": clock, "errors": errors, **counts},
+                     separators=(",", ":")), flush=True)
+
+
+def mark_ready(clock):
+    # Atomic replacement prevents the health check reading a truncated marker.
+    path = "/tmp/nova-monitoring-ready"
+    with open(path + ".new", "w", encoding="utf-8") as ready:
+        ready.write(str(clock) + "\n")
+    os.replace(path + ".new", path)
+
+
 def run():
     catalog = decode_catalog(os.environ["NOVA_ZABBIX_CATALOG_B64"])
     variables = json.loads(os.environ["NOVA_RESOURCE_VARS"])
@@ -674,10 +710,11 @@ def run():
                     if sample["clock"] > last.get(pair, 0):
                         unique[(*pair, sample["clock"])] = sample
             samples = sorted(unique.values(), key=lambda s: (s["host"], s["key"], s["clock"]))
-            expected = sum(all(s["dimensions"].values()) for s in specs.values())
-            for key, v in (("heartbeat", 1), ("cycle.ok", int(errors == 0 and bool(values))),
-                           ("cloudwatch.series.available", len(values)),
-                           ("cloudwatch.series.expected", expected), ("source.errors", errors)):
+            counts = coverage(specs, values, clock)
+            healthy_cycle = errors == 0 and counts["fresh"] > 0
+            for key, v in (("heartbeat", 1), ("cycle.ok", int(healthy_cycle)),
+                           ("source.errors", errors),
+                           *(("cloudwatch.series."+k, v) for k, v in counts.items())):
                 samples.append(row(CONTROL, "nova.collector."+key, v, clock))
             # Commit cursors only for batches acknowledged by Zabbix.
             for i in range(0, len(samples), 200):
@@ -685,13 +722,15 @@ def run():
                 sender(batch)
                 for s in batch:
                     last[(s["host"], s["key"])] = max(last.get((s["host"], s["key"]), 0), s["clock"])
-            if errors == 0 and values:
+            if healthy_cycle:
                 last_success = clock
-                with open("/tmp/nova-monitoring-ready", "w", encoding="utf-8") as ready:
-                    ready.write(str(clock) + "\n")
+                mark_ready(clock)
+            status = ("failed" if not healthy_cycle else
+                      "degraded" if counts["missing"] or counts["stale"] else "ok")
+            emit_cycle(status, counts, errors, clock)
             print("NOVA collection: series=%d/%d, samples=%d, errors=%d" %
-                  (len(values), expected, len(samples), errors), flush=True)
-            if errors == 0 and values:
+                  (counts["available"], counts["expected"], len(samples), errors), flush=True)
+            if healthy_cycle:
                 print("NOVA monitoring verification passed", flush=True)
             else:
                 try:
@@ -701,6 +740,8 @@ def run():
         except Exception as exc:
             # Keep the original monitoring task available; retry without exposing credentials.
             print("NOVA collector retry: "+type(exc).__name__, flush=True)
+            print(json.dumps({"event": "nova_monitoring_retry", "status": "failed",
+                              "timestamp": int(utc().timestamp())}), flush=True)
             # Sender may have accepted part of a batch. Reconcile from Zabbix
             # on the next cycle rather than blindly re-sending it.
             provisioned = False
