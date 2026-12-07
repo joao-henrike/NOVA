@@ -1,0 +1,5 @@
+# Split monitoring quiescence review
+
+The metadata-only script monitoring_split_cutover_review.py checks the exact dev sandbox identity and the legacy ECS service at zero desired/running/pending, with a completed deployment. It reads the cluster task inventory for both RUNNING and STOPPED desired states, rejects scoped tasks that have not actually reached STOPPED, and repeats the snapshot. It never scales services, runs tasks, or modifies AWS. A successful review exits 2, not 0, and is not cutover authorization.
+
+The family names are a contract for future split task definitions. Unknown families, external writers, other clusters, queued automation, database locks and races after the snapshot are not proven safe. Disable all scheduled deploys and writers through a separate approved process, verify external consumers, take backups and obtain a real exclusive cutover lease before any mutation. Recheck immediately before launch. Preserve the existing service revision and target group; stop new writers before rolling back. Do not use this evidence as a distributed lock.
