@@ -12,11 +12,11 @@ from rds_restore_execute import one, isolated_routes
 
 PENDING={"creating","starting","backing-up","modifying","storage-optimization","configuring-enhanced-monitoring","configuring-iam-database-auth","configuring-log-exports"}
 
-def inspect(db,account,region,target,resource_id,vpc,group,subnet):
+def inspect(db,account,region,target,resource_id,vpc,group,subnet,protected=True):
     if (db["DBInstanceIdentifier"]!=target or db["DBInstanceArn"]!=f"arn:aws:rds:{region}:{account}:db:{target}"
             or db["DbiResourceId"]!=resource_id or db["Engine"]!="postgres"
             or not db["EngineVersion"].startswith("16.") or db["PubliclyAccessible"] is not False
-            or db["StorageEncrypted"] is not True or db["DeletionProtection"] is not True
+            or db["StorageEncrypted"] is not True or db["DeletionProtection"] is not protected
             or db["DBSubnetGroup"]["VpcId"]!=vpc or db["DBSubnetGroup"]["DBSubnetGroupName"]!=subnet
             or {g["VpcSecurityGroupId"] for g in db["VpcSecurityGroups"]}!={group}):
         raise ValueError("Restore identity or protection mismatch")

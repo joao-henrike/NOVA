@@ -78,10 +78,9 @@ jobs:
       - name: Dependency vulnerability scan
         run: pip-audit --local
       - name: Synthetic restore SQL integrity test
-        working-directory: .
         env:
           NOVA_SQL_FIXTURE_CI: "1"
-        run: python3 -m unittest discover -s finops/tests -p test_rds_restore_sql_probe.py -v
+        run: python3 -m unittest discover -s ../../finops/tests -p test_rds_restore_sql_probe.py -v
       - name: Apply migrations
         run: alembic upgrade head
       - name: Check migration drift

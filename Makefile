@@ -211,3 +211,7 @@ state-recovery-native-test:
 .PHONY: restore-sql-probe-test
 restore-sql-probe-test:
 	python3 -m unittest discover -s finops/tests -p test_rds_restore_sql_probe.py -v
+
+.PHONY: restore-cleanup-test
+restore-cleanup-test:
+	python3 -m unittest discover -s finops/tests -p test_rds_restore_cleanup.py -v
