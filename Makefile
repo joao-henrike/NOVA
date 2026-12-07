@@ -203,3 +203,7 @@ release-review:
 .PHONY: monitoring-images-preview
 monitoring-images-preview:
 	python3 scripts/publish_monitoring_images.py --account "$(ACCOUNT)" --protected-account "$(PROTECTED_ACCOUNT)" --commit "$(COMMIT)"
+
+.PHONY: state-recovery-native-test
+state-recovery-native-test:
+	python3 -m unittest discover -s finops/tests -p test_state_recovery_native.py -v
