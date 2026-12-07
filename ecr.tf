@@ -69,3 +69,41 @@ resource "aws_ecr_lifecycle_policy" "backend" {
     ]
   })
 }
+
+# Provision wrapper repositories in a separate reviewed sandbox plan before
+# publishing images. No expiration policy that can silently remove rollback images.
+resource "aws_ecr_repository" "monitoring_readonly" {
+  for_each = var.monitoring_readonly_repositories ? toset(["zabbix-server", "zabbix-web", "grafana"]) : toset([])
+
+  name                 = "${local.name}-monitoring-${each.key}"
+  force_delete         = false
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+
+  tags = merge(local.global_tags, {
+    Component = "monitoring"
+    Profile   = "readonly-candidate"
+  })
+
+  lifecycle {
+    prevent_destroy = true
+
+    precondition {
+      condition = (
+        var.project_name == "cloudstart" &&
+        var.environment == "dev" &&
+        var.aws_region == "us-east-1" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id
+      )
+      error_message = "Monitoring wrapper repositories require a distinct reviewed sandbox account."
+    }
+  }
+}

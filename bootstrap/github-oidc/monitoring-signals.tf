@@ -27,6 +27,31 @@ data "aws_iam_policy_document" "monitoring_signal_delivery" {
     resources = local.monitoring_signal_alarm_arns
   }
 
+  # The root AWS provider supplies default project/environment tags on creation.
+  statement {
+    sid       = "TagOnlyNamedMetricAlarms"
+    actions   = ["cloudwatch:TagResource"]
+    resources = local.monitoring_signal_alarm_arns
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "aws:TagKeys"
+      values   = ["Project", "Environment", "ManagedBy", "Repository", "Owner", "CostCenter"]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:RequestTag/Project"
+      values   = [var.project_name]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:RequestTag/Environment"
+      values   = [var.environment]
+    }
+  }
+
   statement {
     sid     = "ManageFiltersOnlyOnMonitoringLogGroup"
     actions = ["logs:DescribeMetricFilters", "logs:PutMetricFilter"]

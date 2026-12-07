@@ -1,4 +1,9 @@
 locals {
+  frontend_release_image = var.frontend_image_digest == "" ? "${aws_ecr_repository.frontend.repository_url}:${var.frontend_image_tag}" : "${aws_ecr_repository.frontend.repository_url}@${var.frontend_image_digest}"
+  backend_release_image  = var.backend_image_digest == "" ? "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}" : "${aws_ecr_repository.backend.repository_url}@${var.backend_image_digest}"
+}
+
+locals {
   application_services_enabled = var.deploy_application && var.start_application_services
   frontend_desired_count       = local.application_services_enabled ? var.frontend_desired_task_count : 0
   frontend_min_count           = local.application_services_enabled ? var.frontend_min_task_count : 0
@@ -19,7 +24,7 @@ resource "aws_ecs_task_definition" "frontend" {
   container_definitions = jsonencode([
     {
       name      = var.frontend_container_name
-      image     = "${aws_ecr_repository.frontend.repository_url}:${var.frontend_image_tag}"
+      image     = local.frontend_release_image
       essential = true
       cpu       = var.frontend_task_cpu
       memory    = var.frontend_task_memory
@@ -98,7 +103,7 @@ resource "aws_ecs_task_definition" "backend" {
   container_definitions = jsonencode([
     {
       name      = var.backend_container_name
-      image     = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+      image     = local.backend_release_image
       essential = true
       cpu       = var.backend_task_cpu
       memory    = var.backend_task_memory
@@ -228,7 +233,7 @@ resource "aws_ecs_task_definition" "db_bootstrap" {
   container_definitions = jsonencode([
     {
       name      = "db-bootstrap"
-      image     = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+      image     = local.backend_release_image
       essential = true
       command   = ["python", "-m", "app.db.bootstrap_roles"]
 
@@ -303,7 +308,7 @@ resource "aws_ecs_task_definition" "db_migration" {
   container_definitions = jsonencode([
     {
       name      = "db-migration"
-      image     = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+      image     = local.backend_release_image
       essential = true
       command   = ["alembic", "upgrade", "head"]
 

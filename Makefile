@@ -199,3 +199,7 @@ dr-review:
 .PHONY: release-review
 release-review:
 	python3 scripts/release_review.py --account "$(ACCOUNT)" --commit "$(COMMIT)" --inputs "$(INPUTS)" --directory "$(EVIDENCE_DIR)"
+
+.PHONY: monitoring-images-preview
+monitoring-images-preview:
+	python3 scripts/publish_monitoring_images.py --account "$(ACCOUNT)" --protected-account "$(PROTECTED_ACCOUNT)" --commit "$(COMMIT)"

@@ -766,3 +766,31 @@ variable "monitoring_protected_account_id" {
   type        = string
   default     = ""
 }
+
+variable "frontend_image_digest" {
+  description = "Optional reviewed immutable frontend image digest; overrides the legacy image tag."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.frontend_image_digest == "" || can(regex("^sha256:[0-9a-f]{64}$", var.frontend_image_digest))
+    error_message = "Use an exact sha256 image digest."
+  }
+}
+
+variable "backend_image_digest" {
+  description = "Optional reviewed immutable backend image digest for API, bootstrap and migration tasks."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.backend_image_digest == "" || can(regex("^sha256:[0-9a-f]{64}$", var.backend_image_digest))
+    error_message = "Use an exact sha256 image digest."
+  }
+}
+
+variable "monitoring_readonly_repositories" {
+  description = "Opt in to protected immutable repositories in a distinct sandbox; prepare before publishing wrapper images."
+  type        = bool
+  default     = false
+}

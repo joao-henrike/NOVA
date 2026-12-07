@@ -24,7 +24,7 @@ ARN_FIELDS={
     "backend_auth_secret_arn":"cloudstart-dev/backend/authentication",
 }
 REQUIRED=set(ARN_FIELDS)|{"grafana_admin_password","frontend_image_tag","backend_image_tag"}
-OPTIONAL={"acm_certificate_arn","alb_domain_name"}
+OPTIONAL={"acm_certificate_arn","alb_domain_name","frontend_image_digest","backend_image_digest"}
 
 
 def validate_inputs(values,account,region):
@@ -38,6 +38,9 @@ def validate_inputs(values,account,region):
     for component in ("frontend","backend"):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}",values[component+"_image_tag"]):
             raise ValueError("Invalid image tag")
+        digest=values.get(component+"_image_digest","")
+        if digest and not re.fullmatch(r"sha256:[0-9a-f]{64}",digest):
+            raise ValueError("Invalid image digest")
     cert,domain=values.get("acm_certificate_arn",""),values.get("alb_domain_name","")
     if bool(cert)!=bool(domain):
         raise ValueError("TLS pair required")
@@ -117,6 +120,8 @@ def prepare(a):
         if len(images)!=1 or not re.fullmatch(r"sha256:[0-9a-f]{64}",images[0]["imageDigest"]):
             raise ValueError("Existing image not verified")
         digests[component]=images[0]["imageDigest"]
+        if inputs.get(component+"_image_digest") not in (None,"",digests[component]):
+            raise ValueError("Reviewed digest differs from immutable tag")
     before=state_head(env)
     # Ownership preflight reads state privately and does not mutate it.
     run(["python3","scripts/check-cloud-state-ownership.py"],env,timeout=300)
