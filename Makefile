@@ -195,3 +195,7 @@ rotation-readiness:
 .PHONY: dr-review
 dr-review:
 	python3 scripts/disaster_recovery_review.py --account "$(ACCOUNT)" --rpo-minutes "$(RPO_MINUTES)" --min-retention-days "$(RETENTION_DAYS)"
+
+.PHONY: release-review
+release-review:
+	python3 scripts/release_review.py --account "$(ACCOUNT)" --commit "$(COMMIT)" --inputs "$(INPUTS)" --directory "$(EVIDENCE_DIR)"

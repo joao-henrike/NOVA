@@ -4,6 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# No automatic local apply. CI uses its own separately protected workflow.
+# Fail before creating secrets, pushing images, or bootstrapping state.
+[[ -t 0 && -t 1 ]] || { echo "Interactive terminal required for exact-plan approval; use release-review for plan-only." >&2; exit 2; }
+
 CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
 export NOVA_CONFIG_ENV="$CONFIG_ENV"
 TFVARS_FILE="$ROOT_DIR/config/dev.tfvars"
@@ -176,6 +180,8 @@ reconcile_baseline() {
 
   if jq -e '[.resource_changes[]? | select(.mode == "managed")
     | select(.change.actions != ["no-op"])] | length > 0' "$baseline_json" >/dev/null; then
+    log "Review and approve the exact baseline plan"
+    python3 "$ROOT_DIR/scripts/release_plan_gate.py" baseline "$baseline_plan" "$baseline_json"
     log "Applying guarded infrastructure baseline reconciliation"
     terraform apply -input=false -auto-approve "$baseline_plan"
   else
@@ -258,6 +264,8 @@ terraform show -json "$APPLICATION_PLAN" > "$APPLICATION_JSON"
 # Application changes may replace ECS task definitions, but must not modify unrelated infrastructure.
 bash "$ROOT_DIR/scripts/check-application-plan.sh" "$APPLICATION_JSON"
 
+log "Review and approve the exact application plan"
+python3 "$ROOT_DIR/scripts/release_plan_gate.py" application "$APPLICATION_PLAN" "$APPLICATION_JSON"
 log "Registering application task revisions while keeping live service revisions unchanged"
 terraform apply -input=false -auto-approve "$APPLICATION_PLAN"
 

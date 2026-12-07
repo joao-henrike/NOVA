@@ -116,3 +116,9 @@ variable "enable_rebuild_review_role" {
   type        = bool
   default     = false
 }
+
+variable "enable_monitoring_signal_delivery" {
+  description = "Opt in to scoped no-action monitoring alarm/filter and Grafana target-group attribute permissions. Requires separately reviewed IAM bootstrap."
+  type        = bool
+  default     = false
+}

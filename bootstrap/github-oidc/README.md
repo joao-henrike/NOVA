@@ -68,3 +68,6 @@ Also verify that the GitHub Environment `development` allows deployment from bra
 - Keep this stack's local Terraform state private. It contains IAM policy and trust configuration and must never be committed.
 
 See [INF-28 rebuild review](../../docs/INF-28-REBUILD-REVIEW.md) for the opt-in role and manual workflow. No live rebuild is permitted by the review role.
+
+### Optional monitoring signal permissions
+The separately reviewed bootstrap variable enable_monitoring_signal_delivery defaults false. It grants PutMetricAlarm only for four exact new signal alarm ARNs with no alarm actions, filter management on the single monitoring log group, runtime log reads, and attribute writes on the tagged Grafana target group. IAM cannot distinguish individual filter names or target-group attributes within those APIs; the application guard remains required. No deletes, SNS, budget, secret or broad IAM privileges added. Verify actual IAM simulation and Terraform provider reads before enabling. References: https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudwatch.html ; https://docs.aws.amazon.com/service-authorization/latest/reference/list_logs.html ; https://docs.aws.amazon.com/service-authorization/latest/reference/list_elb-v2.html . Use a separate approved bootstrap plan; no actual policy attachment performed.
