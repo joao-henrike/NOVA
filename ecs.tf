@@ -26,6 +26,17 @@ resource "aws_lb" "this" {
   subnets                    = [for subnet in aws_subnet.public : subnet.id]
   enable_deletion_protection = var.environment != "dev" || var.alb_deletion_protection
 
+  dynamic "access_logs" {
+    for_each = var.observability_alb_logs ? [1] : []
+    content {
+      enabled = true
+      bucket  = aws_s3_bucket.alb_access_logs[0].id
+      prefix  = local.alb_log_prefix
+    }
+  }
+
+  depends_on = [aws_s3_bucket_policy.alb_access_logs]
+
   tags = merge(local.global_tags, {
     Name = "${local.name}-alb"
   })

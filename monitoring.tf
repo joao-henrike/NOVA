@@ -98,6 +98,9 @@ resource "aws_db_instance" "monitoring" {
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
 
+  enabled_cloudwatch_logs_exports = var.observability_rds_logs ? ["postgresql", "upgrade"] : []
+  depends_on                      = [aws_cloudwatch_log_group.observability]
+
   lifecycle {
     precondition {
       condition     = var.environment == "dev"

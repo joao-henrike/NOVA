@@ -794,3 +794,57 @@ variable "monitoring_readonly_repositories" {
   type        = bool
   default     = false
 }
+
+variable "observability_cost_approved" {
+  description = "Explicit operator approval for optional telemetry costs; not a spending cap."
+  type        = bool
+  default     = false
+}
+
+variable "observability_alb_logs" {
+  description = "Enable traditional ALB access log delivery to dedicated SSE-S3 bucket."
+  type        = bool
+  default     = false
+}
+
+variable "observability_vpc_flow_logs" {
+  description = "Enable VPC ALL flow logs to KMS-encrypted CloudWatch Logs."
+  type        = bool
+  default     = false
+}
+
+variable "observability_rds_logs" {
+  description = "Enable PostgreSQL/upgrade log exports and basic RDS capacity alarms."
+  type        = bool
+  default     = false
+}
+
+variable "observability_alb_retention_days" {
+  description = "Retention of ALB log objects and noncurrent versions."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.observability_alb_retention_days >= 30 && var.observability_alb_retention_days <= 365 && floor(var.observability_alb_retention_days) == var.observability_alb_retention_days
+    error_message = "Choose 30 to 365 whole days."
+  }
+}
+
+variable "observability_cloudwatch_retention_days" {
+  description = "Retention for new encrypted CloudWatch log groups."
+  type        = number
+  default     = 30
+  validation {
+    condition     = contains([7, 14, 30, 60, 90, 120, 150, 180, 365], var.observability_cloudwatch_retention_days)
+    error_message = "Choose a supported reviewed retention period."
+  }
+}
+
+variable "observability_rds_connection_threshold" {
+  description = "Initial connection count alarm threshold, calibrate against actual database limits."
+  type        = number
+  default     = 80
+  validation {
+    condition     = var.observability_rds_connection_threshold >= 1 && var.observability_rds_connection_threshold <= 10000 && floor(var.observability_rds_connection_threshold) == var.observability_rds_connection_threshold
+    error_message = "Choose a positive whole connection threshold."
+  }
+}
