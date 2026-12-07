@@ -79,3 +79,6 @@ Round 21 CI 101/101 Python and Docker read-only candidate PASS. Checkov remains 
 
 ## Final offline closure
 Prior CI 47192757797 Checkov 393/0/11, Trivy/Gitleaks and wrapper candidate PASS; stale mock contract failed. Offline 103/103, HTTPS 4/4, ownership 10/10. Updated snapshot mock and negative scenarios, separate protected-account candidate guard. Final CI must be checked independently. AWS runtime verification and unresolved implementations explicitly remain open; see AWS-REAL-ACCEPTANCE.md.
+
+## Integration closure — 2026-12-07
+Verified predecessor 47462e5 CI 47194375952: all eight jobs passed; offline 103 tests, HTTPS 4 and state ownership 10; Checkov 393/0/11. New signal-plan guard supports exact default no-SNS monitoring filter/alarm creations/updates and Grafana cross-zone-only update, rejects unknown protected attributes, arbitrary SNS delivery, changed thresholds and replacement. Budget and HTTPS still require separate plans. IAM CD role does not yet include CloudWatch signal creation; do not widen or bypass without separately reviewed permission changes. New tests require fresh CI and real provider plan JSON compatibility. No AWS apply.
