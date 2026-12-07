@@ -26,11 +26,15 @@ def fingerprint(account, region, bucket, key, commit, mode, binary, data):
         raise ValueError("Invalid account/region")
     if bucket != "cloudstart-nova-terraform-state-"+account or key != "cloudstart/dev/terraform.tfstate":
         raise ValueError("Unexpected backend")
-    if not re.fullmatch(r"[0-9a-f]{40}", commit) or mode not in ("baseline","application"):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or mode not in ("baseline","application","shutdown","resume-network","resume-services"):
         raise ValueError("Invalid release context")
     plan = json.loads(data)
-    if plan.get("errored") or plan.get("complete") is False or not isinstance(plan.get("resource_changes"), list):
+    if plan.get("errored") or plan.get("deferred_changes") or (plan.get("complete") is False and mode!="resume-network") or not isinstance(plan.get("resource_changes"), list):
         raise ValueError("Incomplete plan")
+    if mode in ("shutdown","resume-network","resume-services"):
+        from ops_plan_guard import check
+        if check(mode,plan):
+            raise ValueError("Lifecycle contract rejected")
     changes=[]
     for r in plan["resource_changes"]:
         if r["mode"] == "managed" and r["change"]["actions"] != ["no-op"]:
@@ -64,7 +68,7 @@ def snapshot(plan_path,json_path,mode):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode",choices=["baseline","application"])
+    p.add_argument("mode",choices=["baseline","application","shutdown","resume-network","resume-services"])
     p.add_argument("plan")
     p.add_argument("json")
     a=p.parse_args()

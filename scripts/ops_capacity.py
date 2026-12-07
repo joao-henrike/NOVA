@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -24,7 +26,7 @@ def validate(p,account,region):
     if p["account"]!=account or p["region"]!=region or set(p["services"])!=set(COMPONENTS):
         raise ValueError("Capacity scope mismatch")
     for component,r in p["services"].items():
-        if type(r["desired"]) is not int or not 0<=r["desired"]<=100 or not r["revision"].startswith(f"arn:aws:ecs:{region}:{account}:task-definition/cloudstart-dev-{component}:"):
+        if type(r["desired"]) is not int or not 0<=r["desired"]<=100 or not re.fullmatch(re.escape(f"arn:aws:ecs:{region}:{account}:task-definition/cloudstart-dev-{component}:")+r"[1-9][0-9]*",r["revision"]):
             raise ValueError("Invalid capacity or revision")
         if component=="monitoring":
             if r["desired"] not in (0,1):
@@ -74,9 +76,12 @@ def save(path,p):
 
 
 def load(path,account,region):
-    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
-        raise ValueError("Private snapshot required")
-    e=json.loads(path.read_text())
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"r",encoding="utf-8") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode & 0o077:
+            raise ValueError("Private owned snapshot required")
+        e=json.load(f)
     p=e["payload"]
     if e["sha256"]!=digest(p):
         raise ValueError("Snapshot changed")
@@ -84,9 +89,20 @@ def load(path,account,region):
     return p
 
 
+def assert_stopped(p,current):
+    for component,r in current["services"].items():
+        if r["desired"]!=0:
+            raise ValueError("Resume requires all services stopped; partial restoration needs manual review")
+        if component!="monitoring":
+            if r["revision"]!=p["services"][component]["revision"] or r["minimum"]!=0 or not all(r["suspended"].values()):
+                raise ValueError("Stopped application revision or scaling suspension mismatch")
+    return True
+
+
 def restore(p,call=aws):
     region,account=p["region"],p["account"]
     current=collect(region,account,call)
+    assert_stopped(p,current)
     for component in ("frontend","backend"):
         if current["services"][component]["revision"]!=p["services"][component]["revision"]:
             raise ValueError("Application revision changed")
@@ -116,7 +132,7 @@ def check(p,current):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=["capture","verify","restore","check","all-running","archive"])
+    parser.add_argument("action",choices=["capture","verify","assert-stopped","restore","check","all-running","archive"])
     parser.add_argument("--account",required=True)
     parser.add_argument("--file",type=Path,required=True)
     parser.add_argument("--confirm")
@@ -135,6 +151,8 @@ def main():
                 if a.confirm!="RESUME cloudstart-dev "+account:
                     raise ValueError("Exact resume confirmation required")
                 restore(p)
+            elif a.action=="assert-stopped":
+                assert_stopped(p,collect(region,account))
             elif a.action=="check":
                 check(p,collect(region,account))
             elif a.action=="all-running":

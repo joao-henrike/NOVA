@@ -46,16 +46,59 @@ def monitoring_revision(c):
         return False
 
 
+def network_change(mode, addr, c):
+    """Route changes only on existing private-app tables; no general network updates."""
+    actions = c["actions"]
+    if actions == ["delete"]:
+        return mode == "shutdown" and not addr.startswith("aws_route_table.")
+    if actions == ["create"]:
+        return mode in ("resume","resume-network") and not addr.startswith("aws_route_table.")
+    if actions != ["update"] or not addr.startswith("aws_route_table.private_app["):
+        return False
+    before, after, unknown = c.get("before"), c.get("after"), c.get("after_unknown", {})
+    if not isinstance(before,dict) or not isinstance(after,dict) or not isinstance(unknown,dict):
+        return False
+    if not before.get("vpc_id") or before["vpc_id"] != after.get("vpc_id"):
+        return False
+    if changed(before,after)-{"route"} or any(v for k,v in unknown.items() if k!="route"):
+        return False
+    # Known routes must be the sole NAT default route. Unknown route values are
+    # accepted only for the fixed network phase, with exact saved-plan approval.
+    for value in (before.get("route"),after.get("route")):
+        if value is None or value==[]:
+            continue
+        if not isinstance(value,list) or len(value)!=1 or not isinstance(value[0],dict):
+            return False
+        route=value[0]
+        if route.get("cidr_block")!="0.0.0.0/0" or any(route.get(k) for k in (
+                "gateway_id","transit_gateway_id","vpc_peering_connection_id","network_interface_id",
+                "egress_only_gateway_id","vpc_endpoint_id","carrier_gateway_id","local_gateway_id",
+                "destination_prefix_list_id","ipv6_cidr_block")):
+            return False
+        if not route.get("nat_gateway_id") and mode!="resume-network":
+            return False
+    if mode=="shutdown":
+        return after.get("route")==[] and not unknown.get("route")
+    return mode=="resume-network" or not unknown.get("route")
+
+
 def check(mode,plan):
-    if mode not in {"shutdown","resume"} or not isinstance(plan.get("resource_changes"),list) or plan.get("errored") or plan.get("complete") is False:
+    if (mode not in {"shutdown","resume","resume-network","resume-services"}
+            or not isinstance(plan.get("resource_changes"),list) or plan.get("errored")
+            or plan.get("deferred_changes") or (plan.get("complete") is False and mode!="resume-network")):
         raise ValueError("Invalid plan")
+    addresses=[r["address"] for r in plan["resource_changes"]]
+    if len(set(addresses))!=len(addresses):
+        raise ValueError("Duplicate plan address")
     errors=[]
     for r in plan["resource_changes"]:
         addr,c=r["address"],r["change"]
         a=c["actions"]
         if r["mode"]!="managed" or a==["no-op"]:
             continue
-        if addr=="aws_ecs_task_definition.monitoring":
+        if mode=="resume-network":
+            ok=bool(NETWORK.fullmatch(addr)) and network_change(mode,addr,c)
+        elif addr=="aws_ecs_task_definition.monitoring":
             ok=a in (["delete","create"],["create","delete"]) and monitoring_revision(c)
         elif addr in ALARM:
             ok=a==(["delete"] if mode=="shutdown" else ["create"])
@@ -67,7 +110,7 @@ def check(mode,plan):
             if ok and (b.get("task_definition")!=n.get("task_definition") or c.get("after_unknown",{}).get("task_definition")):
                 ok=addr.endswith(".monitoring") and any(x["address"]=="aws_ecs_task_definition.monitoring" and monitoring_revision(x["change"]) for x in plan["resource_changes"])
         elif NETWORK.fullmatch(addr):
-            ok=a in (["update"],["delete"]) if mode=="shutdown" else a in (["update"],["create"])
+            ok=mode!="resume-services" and network_change(mode,addr,c)
         else:
             ok=False
         if not ok:

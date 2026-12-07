@@ -54,7 +54,11 @@ require_command terraform
 require_command git
 require_command python3
 require_command flock
-[[ "$(git branch --show-current)" == "main" || "$(git branch --show-current)" == "TESTE1" ]] || fail "Full infrastructure controls are only allowed from main or TESTE1."
+[[ -z "$(git status --porcelain)" ]] || fail "Clean checkout required."
+if [[ "${2:-}" != --preview ]]; then
+  [[ "$(git branch --show-current)" == "main" || "$(git branch --show-current)" == "TESTE1" ]] || fail "Full infrastructure mutations are only allowed from main or TESTE1."
+fi
+[[ "$PROJECT_NAME" == cloudstart && "$ENVIRONMENT" == dev && "$AWS_REGION" == us-east-1 && "$TF_STATE_BUCKET" == "cloudstart-nova-terraform-state-$EXPECTED_AWS_ACCOUNT_ID" && "$TF_STATE_KEY" == cloudstart/dev/terraform.tfstate ]] || fail "Unexpected lifecycle scope."
 actual_account="$(aws sts get-caller-identity --query Account --output text --region "$AWS_REGION")"
 [[ "$actual_account" == "$EXPECTED_AWS_ACCOUNT_ID" ]] || fail "AWS account mismatch: expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account."
 
@@ -68,7 +72,7 @@ exec 9>"$SECRET_DIR/infrastructure-ops.lock"
 flock -n 9 || fail "Another local infrastructure operation is running."
 JOURNAL="$SECRET_DIR/infrastructure-ops-$EXPECTED_AWS_ACCOUNT_ID.log"
 phase() { printf "%s\t%s\t%s\n" "$(date -u +%FT%TZ)" "$1" "$2" >> "$JOURNAL"; }
-trap 'rc=$?; if (( rc != 0 )); then phase "${MODE:-unknown}" "FAILED_EXIT_$rc"; fi' EXIT
+trap 'rc=$?; if (( rc != 0 && rc != 2 )); then phase "${MODE:-unknown}" "FAILED_EXIT_$rc"; fi' EXIT
 
 load_runtime_variables() {
   local grafana_file="$SECRET_DIR/grafana-admin-password"
@@ -87,17 +91,25 @@ load_runtime_variables() {
   export TF_VAR_backend_auth_secret_arn="$BACKEND_AUTH_SECRET_ARN"
   export TF_VAR_deploy_application=true TF_VAR_start_application_services=false
 
-  local component service td image container tag
+  local component service td image container tag repo digest
   for component in frontend backend; do
     service="${PROJECT_NAME}-${ENVIRONMENT}-${component}"
     td="$(aws ecs describe-services --cluster "$CLUSTER" --services "$service" --query 'services[0].taskDefinition' --output text --region "$AWS_REGION")"
     [[ -n "$td" && "$td" != "None" ]] || fail "Could not find active ECS task definition for $service."
     container="$(read_tfvar "${component}_container_name" "$component")"
     image="$(aws ecs describe-task-definition --task-definition "$td" --query "taskDefinition.containerDefinitions[?name=='$container'].image | [0]" --output text --region "$AWS_REGION")"
-    [[ -n "$image" && "$image" != "None" && "$image" == *:* ]] || fail "Could not determine deployed image tag for $service."
-    tag="${image##*:}"
-    [[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || fail "Invalid active image tag for $service: $tag"
-    export "TF_VAR_${component}_image_tag=$tag"
+    repo="$EXPECTED_AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$PROJECT_NAME-$ENVIRONMENT-$component"
+    if [[ "$image" == "$repo@"* ]]; then
+      digest="${image#*@}"
+      [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Invalid deployed image digest"
+      tag="$(read_tfvar "${component}_image_tag" invalid)"
+    elif [[ "$image" == "$repo:"* ]]; then
+      tag="${image##*:}"; digest=""
+      [[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || fail "Invalid deployed image tag"
+    else
+      fail "Unexpected deployed repository for $service"
+    fi
+    export "TF_VAR_${component}_image_tag=$tag" "TF_VAR_${component}_image_digest=$digest"
   done
 }
 
@@ -114,9 +126,24 @@ plan_scope_is_safe() {
 
 create_and_review_plan() {
   local mode="$1" nat alb plan_file plan_json
+  local -a targets=()
   case "$mode" in
     shutdown) nat=false; alb=false ;;
-    resume) nat=true; alb=true ;;
+    resume-network)
+      nat=true; alb=true
+      # Only the fixed network dependency closure. No caller-controlled targets.
+      targets=(
+        -target=aws_eip.nat -target=aws_nat_gateway.this -target=aws_route_table.private_app
+        -target=aws_lb.this -target=aws_lb_target_group.frontend -target=aws_lb_target_group.backend
+        -target=aws_lb_target_group.grafana -target=aws_lb_listener.http -target=aws_lb_listener.https
+        -target=aws_lb_listener_rule.backend -target=aws_lb_listener_rule.grafana
+        -target=aws_vpc_security_group_ingress_rule.alb_http -target=aws_vpc_security_group_ingress_rule.alb_https
+        -target=aws_vpc_security_group_egress_rule.alb_to_frontend -target=aws_vpc_security_group_egress_rule.alb_to_backend
+        -target=aws_vpc_security_group_egress_rule.alb_to_grafana -target=aws_vpc_security_group_ingress_rule.frontend_from_alb
+        -target=aws_vpc_security_group_ingress_rule.backend_from_alb -target=aws_vpc_security_group_ingress_rule.monitoring_from_alb
+      )
+      ;;
+    resume-services) nat=true; alb=true ;;
     *) fail "Unknown infrastructure mode: $mode" ;;
   esac
   plan_file="$SECRET_DIR/terraform-ops-$mode.tfplan"
@@ -131,6 +158,9 @@ create_and_review_plan() {
     -var="enable_public_alb=$alb" \
     -var="frontend_image_tag=$TF_VAR_frontend_image_tag" \
     -var="backend_image_tag=$TF_VAR_backend_image_tag" \
+    -var="frontend_image_digest=$TF_VAR_frontend_image_digest" \
+    -var="backend_image_digest=$TF_VAR_backend_image_digest" \
+    "${targets[@]}" \
     -out="$plan_file"
   chmod 600 "$plan_file"
   terraform show -json "$plan_file" > "$plan_json"
@@ -218,64 +248,31 @@ wait_for_database_stopped() {
   fail "Timed out waiting for RDS stop: $identifier"
 }
 start_database_for_resume() {
-  local identifier="$1" state
-  state="$(database_state "$identifier")"
-  case "$state" in
-    available) log "RDS instance $identifier is already available." ;;
-    stopped) log "Starting RDS instance $identifier"; aws rds start-db-instance --db-instance-identifier "$identifier" --region "$AWS_REGION" >/dev/null ;;
-    starting) log "RDS instance $identifier is already starting." ;;
-    *) fail "RDS instance $identifier is in state '$state'. Resolve transition before starting workloads." ;;
-  esac
-}
-wait_for_database_available() {
-  log "Waiting for RDS instance $1 to become available"
-  aws rds wait db-instance-available --db-instance-identifier "$1" --region "$AWS_REGION"
-}
-start_all_workloads() {
-  python3 "$ROOT_DIR/scripts/ops_capacity.py" restore --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json" --confirm "RESUME cloudstart-dev $EXPECTED_AWS_ACCOUNT_ID"
-  aws ecs wait services-stable --cluster "$CLUSTER" --services "${PROJECT_NAME}-${ENVIRONMENT}-frontend" "${PROJECT_NAME}-${ENVIRONMENT}-backend" "${PROJECT_NAME}-${ENVIRONMENT}-monitoring" --region "$AWS_REGION"
-  python3 "$ROOT_DIR/scripts/ops_capacity.py" check --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
-}
-
-shutdown() {
   load_runtime_variables
   initialize_terraform
-  create_and_review_plan shutdown
-  if [[ "${PREVIEW_ONLY:-false}" == true ]]; then phase shutdown PREVIEW; return; fi
-  confirm_exact "SHUTDOWN ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
-  phase shutdown APPROVED
-  python3 "$ROOT_DIR/scripts/ops_capacity.py" capture --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
-  stop_all_workloads
-  phase shutdown WORKLOADS_STOPPED
-  stop_database_for_shutdown "$APP_DB"
-  stop_database_for_shutdown "$MONITORING_DB"
-  wait_for_database_stopped "$APP_DB"
-  wait_for_database_stopped "$MONITORING_DB"
-  phase shutdown DATABASES_STOPPED
-  create_and_review_plan shutdown
-  confirm_exact "APPLY SHUTDOWN ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
-  log "Applying the reviewed infrastructure shutdown plan"
-  sha256sum -c "$SECRET_DIR/terraform-ops-shutdown.tfplan.sha256"
-  terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-shutdown.tfplan"
-  phase shutdown NETWORK_APPLIED
-  phase shutdown COMPLETE
-  log "NOVA infrastructure shutdown completed"
-  printf '\nRemoved: ECS running tasks, public ALB/listeners/target groups, per-AZ NAT Gateways and their public IPv4 allocations.\n'
-  printf 'Preserved: VPC/subnets/route tables, RDS data (instances stopped), ECR/images, secrets, logs, snapshots, and remote S3 state.\n'
-  printf 'Warning: stopped RDS instances restart automatically after seven consecutive days. Storage, backups, logs, ECR, and secrets may still cost money.\n'
-}
-resume() {
-  load_runtime_variables
-  initialize_terraform
-  create_and_review_plan resume
-  if [[ "${PREVIEW_ONLY:-false}" == true ]]; then phase resume PREVIEW; return; fi
   python3 "$ROOT_DIR/scripts/ops_capacity.py" verify --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
+  python3 "$ROOT_DIR/scripts/ops_capacity.py" assert-stopped --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
+  create_and_review_plan resume-network
+  if [[ "${PREVIEW_ONLY:-false}" == true ]]; then
+    phase resume NETWORK_PREVIEW
+    log "Network preview only. Full service plan requires actual network IDs."
+    return
+  fi
   confirm_exact "RESUME ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
   phase resume APPROVED
-  log "Recreating NAT Gateways, public IPv4 addresses, ALB, listeners, and target groups"
-  sha256sum -c "$SECRET_DIR/terraform-ops-resume.tfplan.sha256"
-  terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-resume.tfplan"
+  python3 "$ROOT_DIR/scripts/release_plan_gate.py" resume-network "$SECRET_DIR/terraform-ops-resume-network.tfplan" "$SECRET_DIR/terraform-ops-resume-network.json"
+  sha256sum -c "$SECRET_DIR/terraform-ops-resume-network.tfplan.sha256"
+  terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-resume-network.tfplan"
   phase resume NETWORK_APPLIED
+  # Do not proceed from a targeted plan alone. Refresh a FULL plan now that
+  # network IDs exist; reject any further network mutation or unrelated drift.
+  create_and_review_plan resume-services
+  python3 "$ROOT_DIR/scripts/release_plan_gate.py" resume-services "$SECRET_DIR/terraform-ops-resume-services.tfplan" "$SECRET_DIR/terraform-ops-resume-services.json"
+  sha256sum -c "$SECRET_DIR/terraform-ops-resume-services.tfplan.sha256"
+  terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-resume-services.tfplan"
+  phase resume SERVICES_ATTACHED
+  aws ecs wait services-stable --cluster "$CLUSTER" --services "${PROJECT_NAME}-${ENVIRONMENT}-frontend" "${PROJECT_NAME}-${ENVIRONMENT}-backend" "${PROJECT_NAME}-${ENVIRONMENT}-monitoring" --region "$AWS_REGION"
+  python3 "$ROOT_DIR/scripts/ops_capacity.py" assert-stopped --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
   start_database_for_resume "$APP_DB"
   start_database_for_resume "$MONITORING_DB"
   wait_for_database_available "$APP_DB"
@@ -296,6 +293,11 @@ resume() {
     log "Capacity restored; full health acceptance pending for intentionally stopped services."
   fi
   python3 "$ROOT_DIR/scripts/ops_capacity.py" archive --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
+  if [[ "$health_mode" == 3 ]]; then
+    phase resume PARTIAL_INTENTIONAL_STOP
+    log "Capacity restored; full health acceptance not performed."
+    return 2
+  fi
   phase resume COMPLETE
   log "NOVA environment restored"
   printf '\nApplication: %s\n' "$app_url"

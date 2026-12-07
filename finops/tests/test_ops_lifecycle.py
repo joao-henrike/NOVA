@@ -19,6 +19,30 @@ class OpsGuardTests(unittest.TestCase):
         self.assertEqual(g.check("shutdown",{"resource_changes":rows}),[])
         self.assertEqual(len(g.check("resume",{"resource_changes":rows})),2)
 
+    def test_fixed_network_phase_rejects_service_and_delete(self):
+        row=resource("aws_lb.this[0]",["create"])
+        self.assertEqual(g.check("resume-network",{"complete":False,"resource_changes":[row]}),[])
+        self.assertTrue(g.check("resume-services",{"resource_changes":[row]}))
+        row["change"]["actions"]=["delete"]
+        self.assertTrue(g.check("resume-network",{"resource_changes":[row]}))
+        row=resource("aws_ecs_service.monitoring",["update"],{}, {})
+        self.assertTrue(g.check("resume-network",{"resource_changes":[row]}))
+
+    def test_route_update_only(self):
+        before={"vpc_id":"vpc-test","route":[]}
+        after={"vpc_id":"vpc-test","route":[{"cidr_block":"0.0.0.0/0","nat_gateway_id":"nat-test"}]}
+        row=resource('aws_route_table.private_app["us-east-1a"]',["update"],before,after)
+        self.assertEqual(g.check("resume-network",{"resource_changes":[row]}),[])
+        row["change"]["after"]["vpc_id"]="vpc-other"
+        self.assertTrue(g.check("resume-network",{"resource_changes":[row]}))
+
+    def test_deferred_and_duplicate_plan_rejected(self):
+        row=resource("aws_lb.this[0]",["create"])
+        with self.assertRaises(ValueError):
+            g.check("resume-network",{"deferred_changes":[{}],"resource_changes":[row]})
+        with self.assertRaises(ValueError):
+            g.check("resume-network",{"resource_changes":[row,row]})
+
     def test_unrelated_mutation(self):
         rows=[resource("aws_db_instance.this",["update"]),resource("aws_ecs_service.frontend",["update"],{"desired_count":2},{"desired_count":0})]
         self.assertEqual(len(g.check("shutdown",{"resource_changes":rows})),2)
@@ -69,6 +93,18 @@ class CapacityTests(unittest.TestCase):
         self.assertTrue(c.check(p,q))
         q["services"]["frontend"]["revision"]+="1"
         with self.assertRaises(ValueError):c.check(p,q)
+
+    def test_resume_requires_zero_and_suspended_scaling(self):
+        p=self.fixture()
+        q=copy.deepcopy(p)
+        for component,r in q["services"].items():
+            r["desired"]=0
+            if component!="monitoring":
+                r["minimum"]=0
+                r["suspended"]=dict.fromkeys(c.FLAGS,True)
+        self.assertTrue(c.assert_stopped(p,q))
+        q["services"]["frontend"]["desired"]=1
+        with self.assertRaises(ValueError):c.assert_stopped(p,q)
 
     def test_singleton(self):
         p=self.fixture()
