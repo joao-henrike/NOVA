@@ -768,7 +768,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "NOVA_RESOURCE_VARS", value = jsonencode(local.nova_zabbix_resource_vars) },
         { name = "NOVA_DASHBOARD_BUCKET", value = aws_s3_bucket.monitoring_assets.id },
         { name = "NOVA_DASHBOARD_SHA256", value = aws_s3_object.monitoring_dashboards.source_hash },
-        { name = "NOVA_COLLECTION_SECONDS", value = "900" },
+        { name = "NOVA_COLLECTION_SECONDS", value = tostring(local.monitoring_collection_seconds) },
         { name = "GRAFANA_URL", value = "http://127.0.0.1:${var.grafana_container_port}/grafana" },
         { name = "ZABBIX_URL", value = "http://127.0.0.1:8080/api_jsonrpc.php" },
         { name = "ZABBIX_WEB_CHECK_URL", value = "http://127.0.0.1:8080/" },
@@ -791,7 +791,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       ]
 
       healthCheck = {
-        command     = ["CMD-SHELL", "test -f /tmp/nova-monitoring-ready && test $(( $(date +%s) - $(cat /tmp/nova-monitoring-ready) )) -lt 1800"]
+        command     = ["CMD-SHELL", "test -f /tmp/nova-monitoring-ready && test $(( $(date +%s) - $(cat /tmp/nova-monitoring-ready) )) -lt ${local.monitoring_collection_seconds * 2}"]
         interval    = 30
         timeout     = 5
         retries     = 3

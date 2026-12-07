@@ -59,8 +59,10 @@ def storage(path):
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if path.parent.is_symlink(): raise RuntimeError("Database directory cannot be symlink")
-    if path.parent.stat().st_mode & 0o077: raise RuntimeError("Use a dedicated private database directory (0700)")
+    if path.parent.stat().st_uid != os.getuid() or path.parent.stat().st_mode & 0o077: raise RuntimeError("Use an owned private database directory (0700)")
     if path.is_symlink(): raise RuntimeError("Database path cannot be symlink")
+    if path.exists() and (not path.is_file() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077):
+        raise RuntimeError("Existing database must be an owned private regular file")
     os.umask(0o077)
     db = sqlite3.connect(str(path), timeout=15, check_same_thread=False)
     os.chmod(path, 0o600)

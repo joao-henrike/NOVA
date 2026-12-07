@@ -1,0 +1,11 @@
+[Unit]
+Description=NOVA probe schedule
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Persistent=true
+RandomizedDelaySec=15s
+Unit=nova-ops@probe.service
+
+[Install]
+WantedBy=timers.target

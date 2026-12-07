@@ -5,6 +5,8 @@ on:
     branches: [main, Joao]
     paths:
       - "finops/**"
+      - "ops/systemd/**"
+      - "monitoring_incidents.tf"
       - "scripts/nova_config.py"
       - "scripts/configure-account.sh"
       - "scripts/bind-deployment-scope.sh"
@@ -56,6 +58,8 @@ on:
   pull_request:
     paths:
       - "finops/**"
+      - "ops/systemd/**"
+      - "monitoring_incidents.tf"
       - "scripts/nova_config.py"
       - "scripts/configure-account.sh"
       - "scripts/bind-deployment-scope.sh"

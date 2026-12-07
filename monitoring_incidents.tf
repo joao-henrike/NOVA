@@ -117,6 +117,10 @@ resource "aws_cloudwatch_event_target" "monitoring_task_stopped" {
 # Missing heartbeat alarms intentionally fire during shutdown until silenced by
 # the approved maintenance workflow. Never disable them automatically.
 locals {
+  # Shared with the deployed collector and health check. Keep 900 seconds
+  # until a cadence change is reviewed together with the plan contract.
+  monitoring_collection_seconds = 900
+
   monitoring_alarm_actions = var.monitoring_alarm_sns_topic_arn == "" ? [] : [var.monitoring_alarm_sns_topic_arn]
   monitoring_signal_filters = {
     cycle = {
@@ -157,7 +161,7 @@ resource "aws_cloudwatch_metric_alarm" "collector_heartbeat_missing" {
   namespace           = "NOVA/${local.name}/Monitoring"
   metric_name         = "CollectorCycle"
   statistic           = "Sum"
-  period              = 900
+  period              = local.monitoring_collection_seconds
   evaluation_periods  = 2
   datapoints_to_alarm = 2
   threshold           = 1
@@ -180,7 +184,7 @@ resource "aws_cloudwatch_metric_alarm" "collector_cycle_failure" {
   namespace           = "NOVA/${local.name}/Monitoring"
   metric_name         = "CollectorFailure"
   statistic           = "Sum"
-  period              = 900
+  period              = local.monitoring_collection_seconds
   evaluation_periods  = 3
   datapoints_to_alarm = 2
   threshold           = 1
@@ -211,7 +215,7 @@ resource "aws_cloudwatch_metric_alarm" "collector_degraded_coverage" {
   namespace           = "NOVA/${local.name}/Monitoring"
   metric_name         = "CollectorDegraded"
   statistic           = "Sum"
-  period              = 900
+  period              = local.monitoring_collection_seconds
   evaluation_periods  = 3
   datapoints_to_alarm = 3
   threshold           = 1

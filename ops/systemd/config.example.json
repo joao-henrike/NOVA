@@ -1,0 +1,12 @@
+{
+  "account": "123456789012",
+  "commit": "0000000000000000000000000000000000000000",
+  "repository": "/home/nova/NOVA",
+  "account_config": "/home/nova/private/account.env",
+  "data_directory": "/home/nova/durable/finops",
+  "backup_directory": "/home/nova/durable/backups",
+  "evidence_directory": "/home/nova/durable/evidence",
+  "alb": "example.us-east-1.elb.amazonaws.com",
+  "domain": null,
+  "max_backups": 30
+}
