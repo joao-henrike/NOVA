@@ -71,3 +71,5 @@ Added opt-in separate budget and monitoring topics with individually dedicated r
 
 ## Credential follow-up
 Implemented bounded secondary JWT verification (primary-only signing, strict HS256/claims, fixed absolute deadline <=24h remaining), optional ECS secret bindings default off, mixed-generation tests and stronger rotation metadata reread. Added independent initial Grafana database/encryption credentials for reviewed isolated sandbox only, with immutable existing storage and mismatch precondition. No live credential mutation; staged Secret version promotion and DB identity rotation, split services, Grafana HA and TLS CA delivery remain pending. Latest predecessor had no Actions runs listed; new tests not claimed passed.
+
+Independent sandbox initialization extended to the Zabbix API password with stable persisted value, separate secret field and shared bootstrap/collector resolution; readiness verifies exact optional binding. Legacy derivation preserved. Existing monitoring split/HA, actual Zabbix migration, verified RDS TLS and DB dual-identity rotation remain open. No cloud action or fresh CI proof.

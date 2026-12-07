@@ -32,6 +32,15 @@ class RotationReadinessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.verify_definition(td,"monitoring",self.account,self.region,self.arns)
 
+    def test_optional_independent_zabbix_binding(self):
+        td=self.definition()
+        container=next(c for c in td["containerDefinitions"] if c["name"]=="monitoring-bootstrap")
+        container["secrets"].append({"name":"ZABBIX_PASSWORD","valueFrom":self.arns[r.GRAFANA]+":zabbix_password::"})
+        self.assertEqual(len(r.verify_definition(td,"monitoring",self.account,self.region,self.arns)),6)
+        container["environment"]=[{"name":"ZABBIX_PASSWORD","value":"dummy"}]
+        with self.assertRaises(ValueError):
+            r.verify_definition(td,"monitoring",self.account,self.region,self.arns)
+
     def test_signature_never_returns_version_id(self):
         name=r.GRAFANA
         meta={"Name":name,"ARN":self.arns[name],"VersionIdsToStages":{"synthetic-version":["AWSCURRENT"]}}

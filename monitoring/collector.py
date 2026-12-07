@@ -641,8 +641,7 @@ def run():
     variables = json.loads(os.environ["NOVA_RESOURCE_VARS"])
     interval = max(300, min(3600, int(os.getenv("NOVA_COLLECTION_SECONDS", "900"))))
     specs, items, docs = inventory(catalog, variables)
-    password = os.getenv("ZABBIX_PASSWORD") or hashlib.sha256(
-        ("NOVA-ZABBIX:"+os.environ["GRAFANA_PASSWORD"]).encode()).hexdigest()
+    password = bootstrap.resolve_zabbix_password(os.environ)
     z = bootstrap.Zabbix(os.environ["ZABBIX_URL"])
     grafana = bootstrap.Grafana(os.environ["GRAFANA_URL"], os.environ["GRAFANA_PASSWORD"])
     aws = AWS(variables["region"])

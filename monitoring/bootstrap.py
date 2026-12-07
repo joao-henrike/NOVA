@@ -321,16 +321,22 @@ class Grafana:
         print(f"Grafana: {len(sources)} data source(s) and {len(dashboards_data)} dashboard(s) configured")
 
 
+def resolve_zabbix_password(env):
+    # Legacy deployments must retain their existing derivation until an
+    # authorized migration. Explicit empty input is a configuration error.
+    if "ZABBIX_PASSWORD" in env:
+        password = env["ZABBIX_PASSWORD"]
+        if len(password) < 12:
+            raise MonitoringError("ZABBIX_PASSWORD too short")
+        return password
+    return hashlib.sha256(
+        ("NOVA-ZABBIX:" + env["GRAFANA_PASSWORD"]).encode("utf-8")
+    ).hexdigest()
+
+
 def run():
     grafana_password = os.environ["GRAFANA_PASSWORD"]
-    # Distinct password derived from the existing Grafana secret, without
-    # provisioning another Secrets Manager secret. A custom ZABBIX_PASSWORD
-    # can be supplied for local development or an explicit override.
-    zabbix_password = os.getenv("ZABBIX_PASSWORD") or hashlib.sha256(
-        ("NOVA-ZABBIX:" + grafana_password).encode("utf-8")
-    ).hexdigest()
-    if len(zabbix_password) < 12:
-        raise MonitoringError("ZABBIX_PASSWORD too short")
+    zabbix_password = resolve_zabbix_password(os.environ)
     grafana_url = os.environ["GRAFANA_URL"].rstrip("/")
     zabbix_url = os.environ["ZABBIX_URL"]
     region = os.getenv("AWS_REGION", "us-east-1")

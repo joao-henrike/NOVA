@@ -46,12 +46,14 @@ def test_two_phase_rollover_and_retirement() -> None:
 def test_secondary_deadline_is_enforced() -> None:
     with patch("app.core.security.settings", configuration(OLD)):
         original, _ = create_access_token(uuid4(), uuid4())
-    with patch("app.core.config.time", return_value=NOW):
-        with patch("app.core.security.settings", configuration(NEW, OLD, str(NOW))):
-            active, _ = create_access_token(uuid4(), uuid4())
-            assert decode_access_token(active)
-            with pytest.raises(HTTPException):
-                decode_access_token(original)
+    with (
+        patch("app.core.config.time", return_value=NOW),
+        patch("app.core.security.settings", configuration(NEW, OLD, str(NOW))),
+    ):
+        active, _ = create_access_token(uuid4(), uuid4())
+        assert decode_access_token(active)
+        with pytest.raises(HTTPException):
+            decode_access_token(original)
 
 
 @pytest.mark.parametrize(
@@ -60,24 +62,28 @@ def test_secondary_deadline_is_enforced() -> None:
      (NEW, str(NOW + 300)), (OLD, "invalid"), (OLD, str(NOW + 86401))],
 )
 def test_bad_rotation_configuration_is_rejected(key: str | None, deadline: str | None) -> None:
-    with patch("app.core.config.time", return_value=NOW):
-        with patch("app.core.security.settings", configuration(NEW, key, deadline)):
-            with pytest.raises(RuntimeError):
-                create_access_token(uuid4(), uuid4())
-            with pytest.raises(HTTPException):
-                decode_access_token("invalid")
+    with (
+        patch("app.core.config.time", return_value=NOW),
+        patch("app.core.security.settings", configuration(NEW, key, deadline)),
+    ):
+        with pytest.raises(RuntimeError):
+            create_access_token(uuid4(), uuid4())
+        with pytest.raises(HTTPException):
+            decode_access_token("invalid")
 
 
 def test_secondary_does_not_relax_claim_checks() -> None:
-    with patch("app.core.config.time", return_value=NOW):
-        with patch("app.core.security.settings", configuration(NEW, OLD, str(NOW + 300))):
-            token, _ = create_access_token(uuid4(), uuid4())
-            claims = jwt.decode(token, options={"verify_signature": False})
-            for field, value in (
-                ("iss", "wrong"),
-                ("aud", "wrong"),
-                ("exp", datetime.now(UTC) - timedelta(seconds=1)),
-            ):
-                invalid = jwt.encode({**claims, field: value}, OLD, algorithm="HS256")
-                with pytest.raises(HTTPException):
-                    decode_access_token(invalid)
+    with (
+        patch("app.core.config.time", return_value=NOW),
+        patch("app.core.security.settings", configuration(NEW, OLD, str(NOW + 300))),
+    ):
+        token, _ = create_access_token(uuid4(), uuid4())
+        claims = jwt.decode(token, options={"verify_signature": False})
+        for field, value in (
+            ("iss", "wrong"),
+            ("aud", "wrong"),
+            ("exp", datetime.now(UTC) - timedelta(seconds=1)),
+        ):
+            invalid = jwt.encode({**claims, field: value}, OLD, algorithm="HS256")
+            with pytest.raises(HTTPException):
+                decode_access_token(invalid)

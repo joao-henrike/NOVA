@@ -885,3 +885,10 @@ variable "grafana_initial_encryption_key" {
   sensitive   = true
   default     = null
 }
+
+variable "zabbix_initial_api_password" {
+  description = "Independent initial Zabbix API password for fresh sandbox initialization; use a private input file."
+  type        = string
+  sensitive   = true
+  default     = null
+}

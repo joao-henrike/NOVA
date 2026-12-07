@@ -160,19 +160,43 @@ resource "terraform_data" "grafana_storage_keys" {
   }
 }
 
+# Preserve the new independent Zabbix API password once initialized. Never
+# silently switch an initialized deployment back to the legacy derivation.
+resource "terraform_data" "zabbix_api_password" {
+  count = var.grafana_independent_storage_initialization ? 1 : 0
+  input = var.zabbix_initial_api_password
+
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [input]
+    precondition {
+      condition = (
+        try(length(var.zabbix_initial_api_password) >= 32, false) &&
+        var.zabbix_initial_api_password != var.grafana_admin_password &&
+        var.zabbix_initial_api_password != var.grafana_initial_database_password &&
+        var.zabbix_initial_api_password != var.grafana_initial_encryption_key
+      )
+      error_message = "Use an independently generated Zabbix API password in the fresh sandbox."
+    }
+  }
+}
+
 resource "aws_secretsmanager_secret_version" "grafana_admin" {
   secret_id = aws_secretsmanager_secret.grafana_admin.id
-  secret_string = jsonencode({
+  secret_string = jsonencode(merge({
     password          = var.grafana_admin_password
     database_password = terraform_data.grafana_storage_keys.output.database_password
     encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
-  })
+  }, var.grafana_independent_storage_initialization ? {
+    zabbix_password = terraform_data.zabbix_api_password[0].output
+  } : {}))
 
   lifecycle {
     precondition {
       condition = !var.grafana_independent_storage_initialization || (
         terraform_data.grafana_storage_keys.output.database_password == var.grafana_initial_database_password &&
-        terraform_data.grafana_storage_keys.output.encryption_key == var.grafana_initial_encryption_key
+        terraform_data.grafana_storage_keys.output.encryption_key == var.grafana_initial_encryption_key &&
+        try(terraform_data.zabbix_api_password[0].output == var.zabbix_initial_api_password, false)
       )
       error_message = "Existing persisted Grafana keys differ; a reviewed data migration is required, not reinitialization."
     }
@@ -807,10 +831,13 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "NOVA_MONITORING_DB", value = aws_db_instance.monitoring.identifier },
       ]
 
-      secrets = [{
+      secrets = concat([{
         name      = "GRAFANA_PASSWORD"
         valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:password::"
-      }]
+        }], var.grafana_independent_storage_initialization ? [{
+        name      = "ZABBIX_PASSWORD"
+        valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:zabbix_password::"
+      }] : [])
 
       dependsOn = [
         { containerName = "zabbix-web", condition = "HEALTHY" },

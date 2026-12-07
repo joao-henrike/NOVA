@@ -75,6 +75,8 @@ def verify_definition(td, family, account, region, arns):
                 raise ValueError("Incomplete JWT rollover configuration")
             if present:
                 expected.update({key: (AUTH, key) for key in optional})
+        if cname == "monitoring-bootstrap" and "ZABBIX_PASSWORD" in (set(by_name) | env):
+            expected["ZABBIX_PASSWORD"] = (GRAFANA, "zabbix_password")
         for key, (name, field) in expected.items():
             if key in env or by_name.get(key) != arns[name] + ":" + field + "::":
                 raise ValueError("Missing, shadowed, pinned or unexpected secret binding")

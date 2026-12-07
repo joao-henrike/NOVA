@@ -8,6 +8,21 @@ from monitoring import bootstrap
 
 
 class MonitoringTests(unittest.TestCase):
+    def test_independent_zabbix_credential_stable_across_grafana_change(self):
+        independent = "synthetic-zabbix-password"
+        self.assertEqual(bootstrap.resolve_zabbix_password({
+            "GRAFANA_PASSWORD": "before", "ZABBIX_PASSWORD": independent}), independent)
+        self.assertEqual(bootstrap.resolve_zabbix_password({
+            "GRAFANA_PASSWORD": "after", "ZABBIX_PASSWORD": independent}), independent)
+
+    def test_legacy_derivation_and_explicit_empty_rejected(self):
+        first = bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "legacy"})
+        self.assertEqual(first, bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "legacy"}))
+        self.assertEqual(len(first), 64)
+        self.assertNotEqual(first, bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "changed"}))
+        with self.assertRaises(bootstrap.MonitoringError):
+            bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "legacy", "ZABBIX_PASSWORD": ""})
+
     def test_dashboard_uses_live_zabbix_and_cloudwatch_data_sources(self):
         result = bootstrap.dashboards(
             "cloudstart-dev-cluster", "cloudstart-dev-db",
