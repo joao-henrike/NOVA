@@ -219,3 +219,7 @@ restore-cleanup-test:
 .PHONY: sandbox-rebuild-test
 sandbox-rebuild-test:
 	python3 -m unittest discover -s finops/tests -p test_sandbox_rebuild_gate.py -v
+
+.PHONY: sns-review-test
+sns-review-test:
+	python3 -m unittest discover -s finops/tests -p test_sns_delivery_review.py -v
