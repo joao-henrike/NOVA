@@ -923,3 +923,9 @@ variable "rds_ca_bundle_sha256" {
   type        = string
   default     = ""
 }
+
+variable "monitoring_db_init_verify_rds_tls" {
+  description = "Sandbox-only candidate: authenticate the RDS hostname and regional CA in the Grafana PostgreSQL one-shot initializer."
+  type        = bool
+  default     = false
+}

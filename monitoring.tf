@@ -465,6 +465,20 @@ resource "aws_ecs_task_definition" "monitoring" {
 
   lifecycle {
     precondition {
+      condition = !var.monitoring_db_init_verify_rds_tls || (
+        var.environment == "dev" &&
+        var.aws_region == "us-east-1" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+        length(var.rds_ca_bundle_pem) > 0 &&
+        length(var.rds_ca_bundle_pem) <= 16384 &&
+        can(regex("^[0-9a-f]{64}$", var.rds_ca_bundle_sha256)) &&
+        sha256(var.rds_ca_bundle_pem) == var.rds_ca_bundle_sha256
+      )
+      error_message = "Monitoring database init TLS requires a distinct dev sandbox and reviewed regional CA bundle."
+    }
+
+    precondition {
       condition = !var.monitoring_readonly_candidate || (
         var.environment == "dev" &&
         can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
@@ -649,6 +663,16 @@ resource "aws_ecs_task_definition" "monitoring" {
       entryPoint = ["/bin/sh", "-ec"]
       command = [<<-SCRIPT
         export PGSSLMODE=require PSQL_HISTORY=/dev/null
+        if [ "$NOVA_MONITORING_DB_VERIFY_TLS" = "true" ]; then
+          umask 077
+          printf '%s' "$NOVA_RDS_CA_BUNDLE" > /tmp/nova-monitoring-rds-ca.pem
+          actual_sha=$(sha256sum /tmp/nova-monitoring-rds-ca.pem | cut -d ' ' -f 1)
+          if [ "$actual_sha" != "$NOVA_RDS_CA_SHA256" ]; then
+            echo "NOVA monitoring RDS CA integrity check failed" >&2
+            exit 1
+          fi
+          export PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/nova-monitoring-rds-ca.pem
+        fi
         for i in $(seq 1 60); do
           if psql -X -Atqc 'SELECT 1' >/dev/null 2>&1; then break; fi
           sleep 5
@@ -673,12 +697,16 @@ resource "aws_ecs_task_definition" "monitoring" {
           "awslogs-stream-prefix" = "grafana-db-init"
         }
       }
-      environment = [
+      environment = concat([
         { name = "PGHOST", value = aws_db_instance.monitoring.address },
         { name = "PGPORT", value = tostring(aws_db_instance.monitoring.port) },
         { name = "PGDATABASE", value = var.monitoring_db_name },
-        { name = "PGUSER", value = var.monitoring_db_username }
-      ]
+        { name = "PGUSER", value = var.monitoring_db_username },
+        { name = "NOVA_MONITORING_DB_VERIFY_TLS", value = tostring(var.monitoring_db_init_verify_rds_tls) }
+        ], var.monitoring_db_init_verify_rds_tls ? [
+        { name = "NOVA_RDS_CA_BUNDLE", value = var.rds_ca_bundle_pem },
+        { name = "NOVA_RDS_CA_SHA256", value = var.rds_ca_bundle_sha256 }
+      ] : [])
       secrets = [
         { name = "PGPASSWORD", valueFrom = "${aws_db_instance.monitoring.master_user_secret[0].secret_arn}:password::" },
         { name = "GRAFANA_DB_PASSWORD", valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:database_password::" }
