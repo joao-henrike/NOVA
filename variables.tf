@@ -854,3 +854,34 @@ variable "enable_managed_notification_topics" {
   type        = bool
   default     = false
 }
+
+variable "enable_jwt_secondary_verification" {
+  description = "Inject secondary verification-only key and absolute Unix deadline from existing backend secret. Prepare both fields and deploy compatible code first."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_jwt_secondary_verification || var.backend_auth_secret_arn != ""
+    error_message = "JWT rollover requires the existing backend authentication secret."
+  }
+}
+
+variable "grafana_independent_storage_initialization" {
+  description = "Initialize independently generated storage credentials on a fresh isolated sandbox only. Existing storage keys must never be silently changed."
+  type        = bool
+  default     = false
+}
+
+variable "grafana_initial_database_password" {
+  description = "Independent initial Grafana database password; supply through a private file only."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "grafana_initial_encryption_key" {
+  description = "Independent initial Grafana encryption key; supply through a private file only."
+  type        = string
+  sensitive   = true
+  default     = null
+}

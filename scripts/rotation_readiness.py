@@ -67,7 +67,15 @@ def verify_definition(td, family, account, region, arns):
             raise ValueError("Ambiguous secret bindings")
         by_name = {x["name"]: x["valueFrom"] for x in bindings}
         env = {x["name"] for x in container.get("environment", [])}
-        for key, (name, field) in EXPECTED[cname].items():
+        expected = dict(EXPECTED[cname])
+        if cname == "backend":
+            optional = {"AUTH_JWT_SECONDARY_KEY", "AUTH_JWT_SECONDARY_UNTIL"}
+            present = optional & (set(by_name) | env)
+            if present and present != optional:
+                raise ValueError("Incomplete JWT rollover configuration")
+            if present:
+                expected.update({key: (AUTH, key) for key in optional})
+        for key, (name, field) in expected.items():
             if key in env or by_name.get(key) != arns[name] + ":" + field + "::":
                 raise ValueError("Missing, shadowed, pinned or unexpected secret binding")
             result.append({"container": cname, "variable": key, "secret": name, "field": field})
@@ -107,6 +115,16 @@ def review(account, region, call=aws):
                        account, region, name) for name in SCOPE]
     if signatures != after:
         raise ValueError("Secret versions changed during review")
+    reread = call(region, "ecs", "describe-services", "--cluster", CLUSTER, "--services", *service_names)
+    latest = {s["serviceName"]: s for s in reread["services"]}
+    if reread.get("failures") or len(reread["services"]) != 2 or set(latest) != set(services):
+        raise ValueError("Service inventory changed")
+    for name, old in services.items():
+        new = latest[name]
+        if any(new.get(k) != old.get(k) for k in ("taskDefinition", "status", "desiredCount", "runningCount", "pendingCount", "deployments")):
+            raise ValueError("Service revision or deployment changed during review")
+    if call(region, "sts", "get-caller-identity")["Account"] != account:
+        raise ValueError("AWS account changed during review")
     return {"account": account, "region": region, "secrets": signatures,
             "task_definitions": definitions, "consumers": consumers, "status": "REVIEW_REQUIRED",
             "rotation_performed": False, "values_read": False, "session_continuity_verified": False,

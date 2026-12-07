@@ -1,6 +1,8 @@
 from functools import lru_cache
+from time import time
 from urllib.parse import quote_plus
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,7 +37,9 @@ class Settings(BaseSettings):
     apple_redirect_uri: str | None = None
     apple_client_secret_ttl_seconds: int = 15_552_000
 
-    auth_jwt_secret_key: str | None = None
+    auth_jwt_secret_key: str | None = Field(default=None, repr=False)
+    auth_jwt_secondary_key: str | None = Field(default=None, repr=False)
+    auth_jwt_secondary_until: str | None = None
     auth_token_issuer: str = "cloudstart-backend"
     auth_token_audience: str = "cloudstart-api"
     auth_access_token_ttl_minutes: int = 15
@@ -93,6 +97,29 @@ class Settings(BaseSettings):
                 "AUTH_JWT_SECRET_KEY must contain at least 32 characters."
             )
         return self.auth_jwt_secret_key
+
+    def auth_verification_secondary_key(self) -> str | None:
+        """Optional verification-only key during a bounded, planned rollover."""
+        key = self.auth_jwt_secondary_key
+        deadline = self.auth_jwt_secondary_until
+        if not key and not deadline:
+            return None
+        if (
+            not key
+            or len(key) < 32
+            or key == self.require_auth_signing_key()
+            or not deadline
+            or not deadline.isascii()
+            or not deadline.isdecimal()
+            or len(deadline) > 12
+        ):
+            raise RuntimeError("Invalid JWT secondary verification configuration.")
+        remaining = int(deadline) - time()
+        if remaining <= 0:
+            return None
+        if remaining > 86400:
+            raise RuntimeError("JWT secondary verification window exceeds 24 hours.")
+        return key
 
     def get_apple_private_key(self) -> str:
         if self.apple_private_key:

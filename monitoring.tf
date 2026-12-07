@@ -133,8 +133,8 @@ resource "aws_secretsmanager_secret" "grafana_admin" {
 # Keep DB and encryption credentials stable across administrator password changes.
 resource "terraform_data" "grafana_storage_keys" {
   input = {
-    database_password = sha256("NOVA-GRAFANA-DB:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
-    encryption_key    = sha256("NOVA-GRAFANA-KEY:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
+    database_password = var.grafana_independent_storage_initialization ? var.grafana_initial_database_password : sha256("NOVA-GRAFANA-DB:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
+    encryption_key    = var.grafana_independent_storage_initialization ? var.grafana_initial_encryption_key : sha256("NOVA-GRAFANA-KEY:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
   }
 
   lifecycle {
@@ -142,6 +142,20 @@ resource "terraform_data" "grafana_storage_keys" {
     precondition {
       condition     = var.grafana_admin_password != null
       error_message = "Set a stable Grafana administrator password before creating monitoring storage."
+    }
+
+    precondition {
+      condition = !var.grafana_independent_storage_initialization || (
+        var.environment == "dev" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+        try(length(var.grafana_initial_database_password) >= 32, false) &&
+        try(length(var.grafana_initial_encryption_key) >= 32, false) &&
+        var.grafana_initial_database_password != var.grafana_initial_encryption_key &&
+        var.grafana_initial_database_password != var.grafana_admin_password &&
+        var.grafana_initial_encryption_key != var.grafana_admin_password
+      )
+      error_message = "Independent storage initialization requires distinct private credentials and a separate sandbox account."
     }
   }
 }
@@ -153,6 +167,16 @@ resource "aws_secretsmanager_secret_version" "grafana_admin" {
     database_password = terraform_data.grafana_storage_keys.output.database_password
     encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
   })
+
+  lifecycle {
+    precondition {
+      condition = !var.grafana_independent_storage_initialization || (
+        terraform_data.grafana_storage_keys.output.database_password == var.grafana_initial_database_password &&
+        terraform_data.grafana_storage_keys.output.encryption_key == var.grafana_initial_encryption_key
+      )
+      error_message = "Existing persisted Grafana keys differ; a reviewed data migration is required, not reinitialization."
+    }
+  }
 }
 
 resource "aws_lb_target_group" "grafana" {
