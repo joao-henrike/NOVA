@@ -48,3 +48,6 @@ Frontend, backend and both database one-shot tasks now support exact sha256 dige
 Predecessor 30ad33a CI all eight jobs PASS, 119 Python +4 HTTPS +10 ownership. Implemented fixed network-only resume phase and fresh full service phase, each approved by exact plan hash, zero-workload gate, private capacity file ownership and numeric revision validation, tag/digest preservation and partial acceptance reporting. Fresh CI and real sandbox required. Partial workload restart still requires manual recovery; no remote state mutation or AWS call in this commit.
 
 Added isolated Terraform-native local duplicate-state rehearsal (state list, dry-run and local removal with semantic comparison). No provider refresh, remote push or real recovery performed. Native smoke test on synthetic transaction and AWS sandbox acceptance remain required.
+
+## RDS follow-up
+Prior CI 47898518049 7/8, native state comparison failed; all other jobs passed. Added narrow absent/null check_results normalization and field-only mismatch diagnostics. Restore requires distinct protected account, exact subnet group ARN and local-only routes; bounded status validates immutable target and security metadata. SQL integrity, authorized probe network, cleanup, rebuild and sandbox acceptance remain pending. No AWS mutation.

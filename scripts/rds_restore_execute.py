@@ -19,10 +19,35 @@ def one(response, key):
     return rows[0]
 
 
+def isolated_routes(tables,vpc,subnets):
+    if not tables or len({t["RouteTableId"] for t in tables})!=len(tables):
+        raise ValueError("Missing or duplicate route tables")
+    mains=[]
+    explicit={}
+    for table in tables:
+        if table["VpcId"]!=vpc:
+            raise ValueError("Route table scope mismatch")
+        if not table["Routes"] or any(r.get("GatewayId")!="local" or r.get("State")!="active"
+                  or not (r.get("DestinationCidrBlock") or r.get("DestinationIpv6CidrBlock")) for r in table["Routes"]):
+            raise ValueError("Restore VPC must have local-only routes")
+        for assoc in table["Associations"]:
+            if assoc.get("Main"):
+                mains.append(table["RouteTableId"])
+            if assoc.get("SubnetId"):
+                key=assoc["SubnetId"]
+                if key in explicit:
+                    raise ValueError("Ambiguous subnet association")
+                explicit[key]=table["RouteTableId"]
+    if len(mains)!=1:
+        raise ValueError("Exact main route table required")
+    return {s:explicit.get(s,mains[0]) for s in sorted(subnets)}
+
+
 def plan(a, call=aws, config=load_config):
     c = config()
     region, account = c["AWS_REGION"], c["EXPECTED_AWS_ACCOUNT_ID"]
-    if a.account != account or call(region, "sts", "get-caller-identity")["Account"] != account:
+    if (not re.fullmatch(r"[0-9]{12}",a.protected_account) or a.protected_account==account
+            or a.account != account or call(region, "sts", "get-caller-identity")["Account"] != account):
         raise ValueError("Account mismatch")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,254}", a.snapshot):
         raise ValueError("Use an exact snapshot identifier, not an ARN")
@@ -54,6 +79,8 @@ def plan(a, call=aws, config=load_config):
         raise ValueError("Snapshot storage outside reviewed range")
     tags = {x["Key"]: x["Value"] for x in call(region, "rds", "list-tags-for-resource", "--resource-name",
             subnet["DBSubnetGroupArn"])["TagList"]}
+    if subnet["DBSubnetGroupArn"]!=f"arn:aws:rds:{region}:{account}:subgrp:{a.subnet_group}":
+        raise ValueError("Subnet group ARN mismatch")
     if tags.get("Project") != "NOVA" or tags.get("Environment") != "restore-sandbox":
         raise ValueError("Subnet group must be explicitly tagged for restore sandbox")
     ids = sorted({s["SubnetIdentifier"] for s in subnet["Subnets"]})
@@ -64,12 +91,15 @@ def plan(a, call=aws, config=load_config):
             s["VpcId"] != vpc["VpcId"] or s["OwnerId"] != account or s.get("MapPublicIpOnLaunch") or
             s.get("State") != "available" for s in nets):
         raise ValueError("Subnet scope or AZ coverage mismatch")
+    tables=call(region,"ec2","describe-route-tables","--filters","Name=vpc-id,Values="+vpc["VpcId"])["RouteTables"]
+    route_mapping=isolated_routes(tables,vpc["VpcId"],ids)
     request = ["rds", "restore-db-instance-from-db-snapshot", "--db-instance-identifier", a.target,
                "--db-snapshot-identifier", review["snapshot_arn"], "--db-instance-class", "db.t4g.micro",
                "--db-subnet-group-name", review["subnet_group"], "--vpc-security-group-ids", review["security_group"],
                "--no-publicly-accessible", "--no-multi-az", "--deletion-protection",
                "--tags", "Key=Project,Value=NOVA", "Key=Environment,Value=restore-sandbox"]
-    return {"account": account, "region": region, "target": a.target, "snapshot": review["snapshot_arn"],
+    return {"account": account, "protected_account":a.protected_account, "region": region, "target": a.target, "snapshot": review["snapshot_arn"],
+            "route_tables":route_mapping,"security_group":group["GroupId"],"subnet_group":subnet["DBSubnetGroupName"],
             "data_classification": "synthetic-test-only",
             "snapshot_created": snapshot["SnapshotCreateTime"], "source_resource_id": snapshot["DbiResourceId"],
             "engine_version": snapshot["EngineVersion"], "storage_gib": snapshot["AllocatedStorage"],
@@ -97,13 +127,14 @@ def execute(a, call=aws, config=load_config):
     if response["DBInstanceIdentifier"] != p["target"]:
         raise ValueError("Unexpected restore response; inspect AWS before retry")
     return {"status": "RESTORE_REQUEST_ACCEPTED", "target": p["target"],
-            "db_status": response["DBInstanceStatus"], "data_validation": "PENDING",
+            "db_status": response["DBInstanceStatus"], "resource_id":response.get("DbiResourceId"),
+            "account":p["account"],"region":p["region"],"data_validation": "PENDING",
             "cleanup": "MANUAL_REVIEW_REQUIRED", "approval_sha256": h}
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for arg in ("account", "snapshot", "subnet-group", "security-group", "target", "approved-usd"):
+    for arg in ("account", "protected-account", "snapshot", "subnet-group", "security-group", "target", "approved-usd"):
         p.add_argument("--"+arg, required=True)
     p.add_argument("--approve")
     p.add_argument("--confirm")

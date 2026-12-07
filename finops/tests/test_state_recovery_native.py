@@ -35,6 +35,11 @@ class NativeStateTests(unittest.TestCase):
         b["serial"]=2
         b["terraform_version"]="1.16.5"
         self.assertEqual(n.normalized(a),n.normalized(b))
+        b["check_results"]=None
+        self.assertEqual(n.normalized(a),n.normalized(b))
+        b["check_results"]=[{"status":"fail"}]
+        self.assertNotEqual(n.normalized(a),n.normalized(b))
+        b.pop("check_results")
         b["lineage"]="other"
         self.assertNotEqual(n.normalized(a),n.normalized(b))
 

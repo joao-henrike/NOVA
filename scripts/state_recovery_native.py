@@ -19,6 +19,9 @@ def normalized(state):
     result=json.loads(json.dumps(state))
     for key in ("serial","terraform_version"):
         result.pop(key,None)
+    # Terraform state v4 can represent absent check results as null.
+    if result.get("check_results") is None:
+        result.pop("check_results",None)
     for resource in result["resources"]:
         resource["instances"].sort(key=lambda x:json.dumps(x,sort_keys=True))
     result["resources"].sort(key=lambda x:json.dumps(x,sort_keys=True))
@@ -73,7 +76,9 @@ def native_check(binary,root,original_raw,candidate_raw):
         terraform(binary,root,"state","rm","-state=working.tfstate","-backup=working-backup.tfstate",*removed)
     result=json.loads((root/"working.tfstate").read_bytes())
     if normalized(result)!=normalized(candidate) or addresses("working.tfstate")!=expected_addresses:
-        raise ValueError("Native state differs from candidate")
+        actual, expected=normalized(result),normalized(candidate)
+        fields=sorted(k for k in actual.keys()|expected.keys() if actual.get(k)!=expected.get(k))
+        raise ValueError("Native state differs from candidate in fields: "+",".join(fields))
     if result["serial"] < original["serial"] or (removed and result["serial"]<=original["serial"]):
         raise ValueError("Unexpected native serial")
     if (root/"original.tfstate").read_bytes()!=original_raw or (root/"candidate.tfstate").read_bytes()!=candidate_raw:
