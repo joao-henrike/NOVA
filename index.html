@@ -6,7 +6,7 @@
 <title>CloudStart | Infraestrutura para empresas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css"><script src="store.js" defer></script><script src="app.js" defer></script>
+<link rel="stylesheet" href="styles.css"><script src="store.js" defer></script><script src="api-config.js" defer></script><script src="api.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
 <div class="topline"><div class="container topinner"><span>CloudStart Commerce</span><span>Valores demonstrativos para prototipação</span></div></div>
@@ -48,7 +48,7 @@
     </div>
     <div class="filter-row"><label class="filter-field">Preço mínimo<input id="minPrice" type="number" min="0" placeholder="R$ 0"></label><label class="filter-field">Preço máximo<input id="maxPrice" type="number" min="0" placeholder="Sem limite"></label><label class="filter-check"><input id="favoritesOnly" type="checkbox"> Só favoritos</label><label class="filter-field sort-field">Ordenar por<select id="sort"><option value="relevance">Relevância</option><option value="priceAsc">Menor preço</option><option value="priceDesc">Maior preço</option><option value="name">Nome A–Z</option></select></label><button class="button secondary filter-reset" id="resetFilters" type="button">Limpar filtros</button></div>
   </div>
-  <div class="recommendation"><div><strong id="resultTitle">Soluções em destaque</strong><span id="resultCount">0 produtos</span></div><span>Entrega e valores são demonstrativos</span></div><div class="compare-toolbar"><span id="compareCount">0 equipamentos selecionados</span><button id="compareButton" class="button secondary" type="button" disabled>Comparar selecionados</button></div>
+  <div class="api-status" id="apiStatus" role="status" aria-live="polite">Catálogo demonstrativo: API de produtos ainda não configurada.</div><div class="recommendation"><div><strong id="resultTitle">Soluções em destaque</strong><span id="resultCount">0 produtos</span></div><span>Entrega e valores são demonstrativos</span></div><div class="compare-toolbar"><span id="compareCount">0 equipamentos selecionados</span><button id="compareButton" class="button secondary" type="button" disabled>Comparar selecionados</button></div>
   <div class="product-grid" id="productGrid"></div>
 </section>
 

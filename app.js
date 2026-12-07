@@ -1,7 +1,7 @@
 document.addEventListener("DOMContentLoaded",()=>{
   csApplyTheme();
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-  const state={category:"all",search:"",sort:"relevance",size:"medium",compare:csCompare()};
+  const state={category:"all",search:"",sort:"relevance",size:"medium",compare:csCompare(),catalogError:""};
 
   const showToast=(msg)=>{const el=$("#toast");if(!el)return;el.textContent=msg;el.classList.add("show");clearTimeout(showToast.t);showToast.t=setTimeout(()=>el.classList.remove("show"),2400)};
   const updateCount=()=>{const n=csCartCount();$("#cartCount").textContent=n;$("#quoteLink").classList.toggle("disabled",n===0)};
@@ -111,5 +111,35 @@ document.addEventListener("DOMContentLoaded",()=>{
   $("#mobileMenuButton").onclick=()=>{const open=$("#categoryBar").classList.toggle("mobile-open");$("#mobileMenuButton").setAttribute("aria-expanded",String(open))};
   document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeCart();$("#quickview").hidden=true;$("#compareModal").hidden=true}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#search").focus()}});
   const account=csRead("cloudstart_demo_user",null);if(account){const label=document.querySelector(".account-link strong"),small=document.querySelector(".account-link small");if(label)label.textContent=account.name||account.email||"Minha conta";if(small)small.textContent="Conta demonstrativa"}
-  renderProducts();renderSize();calculate();renderCart();updateCount();renderCompareUI();
+  async function loadCatalog(){
+    const banner=$("#apiStatus");
+    if(!window.CloudStartAPI?.enabled){
+      if(banner)banner.textContent="Catálogo demonstrativo: API de produtos ainda não configurada.";
+      renderProducts();return;
+    }
+    if(banner)banner.textContent="Conectando ao catálogo comercial…";
+    state.catalogError="";
+    $("#productGrid").innerHTML=Array.from({length:4},()=>'<article class="product-card skeleton-card"><div class="skeleton skeleton-media"></div><div class="skeleton-content"><i class="skeleton skeleton-line"></i><i class="skeleton skeleton-line short"></i></div></article>').join("");
+    try{
+      const records=await CloudStartAPI.getProducts();
+      const normalized=records.map(p=>({
+        id:String(p.id??p.sku??""),name:String(p.name??p.title??""),
+        category:String(p.category??"network"),label:String(p.label??p.category_label??"Produto"),
+        price:Number(p.price??p.unit_price),recurring:Boolean(p.recurring),
+        badge:p.badge?String(p.badge):"",description:String(p.description??""),
+        image:String(p.image_url??p.image??"assets/images/network.svg"),
+        fallback:"assets/images/network.svg",
+        specs:Array.isArray(p.specs)?p.specs.map(String):[]
+      })).filter(p=>p.id&&p.name&&Number.isFinite(p.price)&&p.price>=0);
+      if(!normalized.length)throw new Error("A API respondeu, mas não retornou produtos válidos.");
+      CLOUDSTART_PRODUCTS=normalized;
+      if(banner)banner.textContent="Catálogo conectado à API comercial.";
+      renderProducts();renderCart();updateCount();renderCompareUI();
+    }catch(error){
+      state.catalogError=error.message||"Erro inesperado ao consultar o catálogo.";
+      if(banner)banner.textContent="Falha na conexão com o catálogo comercial.";
+      renderProducts();
+    }
+  }
+  renderSize();calculate();renderCart();updateCount();renderCompareUI();loadCatalog();
 });

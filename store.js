@@ -1,5 +1,5 @@
 /* CloudStart Commerce V7 - shared catalog, cart and theme state */
-const CLOUDSTART_PRODUCTS = [
+let CLOUDSTART_PRODUCTS = [
   {
     id:"server-r360", name:"Dell PowerEdge R360", category:"server", label:"Servidor",
     price:21998, recurring:false, badge:"Mais vendido",

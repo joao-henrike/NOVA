@@ -178,3 +178,8 @@ button:active, .button:active { transform: translateY(1px) scale(.99); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Integração de API e autenticação Google */
+.api-status{margin:0 0 16px;padding:10px 13px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--muted);font-size:10px}
+.google-button{display:flex;align-items:center;justify-content:center;gap:11px;cursor:pointer;font-family:inherit}
+.google-button svg{width:18px;height:18px;flex:0 0 18px}
