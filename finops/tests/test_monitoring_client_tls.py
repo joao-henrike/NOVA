@@ -1,0 +1,37 @@
+"""Static offline contract checks; actual TLS handshake is a sandbox gate."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class MonitoringClientTLSTests(unittest.TestCase):
+    def test_opt_in_and_gate(self):
+        variables = (ROOT / "variables.tf").read_text()
+        var = variables.split('variable "monitoring_clients_verify_rds_tls" {', 1)[1].split("}", 1)[0]
+        self.assertIn("default     = false", var)
+        tf = (ROOT / "monitoring.tf").read_text()
+        gate = tf.split("condition = !var.monitoring_clients_verify_rds_tls || (", 1)[1].split(")", 1)[0]
+        self.assertIn("var.monitoring_db_init_verify_rds_tls", gate)
+        self.assertIn("var.monitoring_readonly_candidate", gate)
+
+    def test_each_client_mount_and_tls_settings(self):
+        tf = (ROOT / "monitoring.tf").read_text()
+        expected = {
+            "grafana": ["GF_DATABASE_CA_CERT_PATH", "GF_DATABASE_SSL_MODE", '"verify-full"'],
+            "zabbix-server": ["ZBX_DBTLSCONNECT", "ZBX_DBTLSCAFILE", '"verify_full"', "PGSSLROOTCERT"],
+            "zabbix-web": ["ZBX_DB_ENCRYPTION", "ZBX_DB_VERIFY_HOST", "ZBX_DB_CA_FILE", "PGSSLROOTCERT"],
+        }
+        for component, tokens in expected.items():
+            with self.subTest(component=component):
+                section = tf.split('name      = "' + component + '"', 1)[1].split("healthCheck =", 1)[0]
+                if component == "zabbix-server":
+                    section = section.split('name      = "zabbix-web"', 1)[0]
+                for token in tokens + ["monitoring-rds-trust", "readOnly      = true", 'containerName = "grafana-db-init"', 'condition     = "SUCCESS"']:
+                    self.assertIn(token, section)
+
+    def test_ca_published_only_after_verified_init(self):
+        tf = (ROOT / "monitoring.tf").read_text()
+        self.assertLess(tf.index("RDS CA integrity check failed"), tf.index('cp "$PGSSLROOTCERT"'))
+        self.assertIn('test "$PGSSLMODE" = verify-full', tf)
+        self.assertIn("chmod 0444 /nova-rds-trust/rds-ca.pem", tf)

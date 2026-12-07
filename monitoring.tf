@@ -457,6 +457,13 @@ resource "aws_ecs_task_definition" "monitoring" {
   }
 
   dynamic "volume" {
+    for_each = var.monitoring_clients_verify_rds_tls ? [1] : []
+    content {
+      name = "monitoring-rds-trust"
+    }
+  }
+
+  dynamic "volume" {
     for_each = var.monitoring_readonly_candidate ? local.monitoring_readonly_volumes : {}
     content {
       name = volume.key
@@ -464,6 +471,14 @@ resource "aws_ecs_task_definition" "monitoring" {
   }
 
   lifecycle {
+    precondition {
+      condition = !var.monitoring_clients_verify_rds_tls || (
+        var.monitoring_db_init_verify_rds_tls &&
+        var.monitoring_readonly_candidate
+      )
+      error_message = "Monitoring client TLS requires verified database initialization and reviewed read-only sandbox images."
+    }
+
     precondition {
       condition = !var.monitoring_db_init_verify_rds_tls || (
         var.environment == "dev" &&
@@ -507,13 +522,17 @@ resource "aws_ecs_task_definition" "monitoring" {
       memory    = 1024
 
       readonlyRootFilesystem = var.monitoring_readonly_candidate
-      mountPoints = var.monitoring_readonly_candidate ? [
+      mountPoints = concat(var.monitoring_readonly_candidate ? [
         for name, path in local.monitoring_readonly_mounts["zabbix-server"] : {
           sourceVolume  = "zabbix-server-${name}"
           containerPath = path
           readOnly      = false
         }
-      ] : []
+        ] : [], var.monitoring_clients_verify_rds_tls ? [{
+        sourceVolume  = "monitoring-rds-trust"
+        containerPath = "/nova-rds-trust"
+        readOnly      = true
+      }] : [])
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -533,7 +552,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         }
       ]
 
-      environment = [
+      environment = concat([
         {
           name  = "DB_SERVER_HOST"
           value = aws_db_instance.monitoring.address
@@ -554,7 +573,17 @@ resource "aws_ecs_task_definition" "monitoring" {
           name  = "ZBX_SERVER_NAME"
           value = "${local.name}-zabbix"
         }
-      ]
+        ], var.monitoring_clients_verify_rds_tls ? [
+        { name = "PGSSLMODE", value = "verify-full" },
+        { name = "PGSSLROOTCERT", value = "/nova-rds-trust/rds-ca.pem" },
+        { name = "ZBX_DBTLSCONNECT", value = "verify_full" },
+        { name = "ZBX_DBTLSCAFILE", value = "/nova-rds-trust/rds-ca.pem" }
+      ] : [])
+
+      dependsOn = var.monitoring_clients_verify_rds_tls ? [{
+        containerName = "grafana-db-init"
+        condition     = "SUCCESS"
+      }] : []
 
       secrets = [
         {
@@ -571,13 +600,17 @@ resource "aws_ecs_task_definition" "monitoring" {
       memory    = 512
 
       readonlyRootFilesystem = var.monitoring_readonly_candidate
-      mountPoints = var.monitoring_readonly_candidate ? [
+      mountPoints = concat(var.monitoring_readonly_candidate ? [
         for name, path in local.monitoring_readonly_mounts["zabbix-web"] : {
           sourceVolume  = "zabbix-web-${name}"
           containerPath = path
           readOnly      = false
         }
-      ] : []
+        ] : [], var.monitoring_clients_verify_rds_tls ? [{
+        sourceVolume  = "monitoring-rds-trust"
+        containerPath = "/nova-rds-trust"
+        readOnly      = true
+      }] : [])
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -597,7 +630,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         }
       ]
 
-      environment = [
+      environment = concat([
         {
           name  = "ZBX_SERVER_HOST"
           value = "127.0.0.1"
@@ -626,7 +659,18 @@ resource "aws_ecs_task_definition" "monitoring" {
           name  = "ZBX_SERVER_NAME"
           value = "${local.name}-zabbix"
         }
-      ]
+        ], var.monitoring_clients_verify_rds_tls ? [
+        { name = "PGSSLMODE", value = "verify-full" },
+        { name = "PGSSLROOTCERT", value = "/nova-rds-trust/rds-ca.pem" },
+        { name = "ZBX_DB_ENCRYPTION", value = "true" },
+        { name = "ZBX_DB_VERIFY_HOST", value = "true" },
+        { name = "ZBX_DB_CA_FILE", value = "/nova-rds-trust/rds-ca.pem" }
+      ] : [])
+
+      dependsOn = var.monitoring_clients_verify_rds_tls ? [{
+        containerName = "grafana-db-init"
+        condition     = "SUCCESS"
+      }] : []
 
       secrets = [
         {
@@ -654,11 +698,15 @@ resource "aws_ecs_task_definition" "monitoring" {
       memory    = 128
 
       readonlyRootFilesystem = true
-      mountPoints = [{
+      mountPoints = concat([{
         sourceVolume  = "grafana-db-init-tmp"
         containerPath = "/tmp"
         readOnly      = false
-      }]
+        }], var.monitoring_clients_verify_rds_tls ? [{
+        sourceVolume  = "monitoring-rds-trust"
+        containerPath = "/nova-rds-trust"
+        readOnly      = false
+      }] : [])
 
       entryPoint = ["/bin/sh", "-ec"]
       command = [<<-SCRIPT
@@ -685,6 +733,11 @@ resource "aws_ecs_task_definition" "monitoring" {
         SELECT 'CREATE DATABASE nova_grafana OWNER nova_grafana' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'nova_grafana') \gexec
         REVOKE CONNECT ON DATABASE nova_grafana FROM PUBLIC;
         SQL
+        if [ "$NOVA_MONITORING_CLIENTS_VERIFY_TLS" = "true" ]; then
+          test "$PGSSLMODE" = verify-full
+          cp "$PGSSLROOTCERT" /nova-rds-trust/rds-ca.pem
+          chmod 0444 /nova-rds-trust/rds-ca.pem
+        fi
         echo "NOVA Grafana PostgreSQL initialized"
       SCRIPT
       ]
@@ -702,7 +755,8 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "PGPORT", value = tostring(aws_db_instance.monitoring.port) },
         { name = "PGDATABASE", value = var.monitoring_db_name },
         { name = "PGUSER", value = var.monitoring_db_username },
-        { name = "NOVA_MONITORING_DB_VERIFY_TLS", value = tostring(var.monitoring_db_init_verify_rds_tls) }
+        { name = "NOVA_MONITORING_DB_VERIFY_TLS", value = tostring(var.monitoring_db_init_verify_rds_tls) },
+        { name = "NOVA_MONITORING_CLIENTS_VERIFY_TLS", value = tostring(var.monitoring_clients_verify_rds_tls) }
         ], var.monitoring_db_init_verify_rds_tls ? [
         { name = "NOVA_RDS_CA_BUNDLE", value = var.rds_ca_bundle_pem },
         { name = "NOVA_RDS_CA_SHA256", value = var.rds_ca_bundle_sha256 }
@@ -720,13 +774,17 @@ resource "aws_ecs_task_definition" "monitoring" {
       memory    = 1024
 
       readonlyRootFilesystem = var.monitoring_readonly_candidate
-      mountPoints = var.monitoring_readonly_candidate ? [
+      mountPoints = concat(var.monitoring_readonly_candidate ? [
         for name, path in local.monitoring_readonly_mounts["grafana"] : {
           sourceVolume  = "grafana-${name}"
           containerPath = path
           readOnly      = false
         }
-      ] : []
+        ] : [], var.monitoring_clients_verify_rds_tls ? [{
+        sourceVolume  = "monitoring-rds-trust"
+        containerPath = "/nova-rds-trust"
+        readOnly      = true
+      }] : [])
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -746,13 +804,13 @@ resource "aws_ecs_task_definition" "monitoring" {
         }
       ]
 
-      environment = [
+      environment = concat([
         { name = "GF_LOG_MODE", value = "console" },
         { name = "GF_DATABASE_TYPE", value = "postgres" },
         { name = "GF_DATABASE_HOST", value = "${aws_db_instance.monitoring.address}:5432" },
         { name = "GF_DATABASE_NAME", value = "nova_grafana" },
         { name = "GF_DATABASE_USER", value = "nova_grafana" },
-        { name = "GF_DATABASE_SSL_MODE", value = "require" },
+        { name = "GF_DATABASE_SSL_MODE", value = var.monitoring_clients_verify_rds_tls ? "verify-full" : "require" },
         { name = "GF_DATABASE_MAX_OPEN_CONN", value = "15" },
         { name = "GF_DATABASE_MAX_IDLE_CONN", value = "5" },
         {
@@ -775,7 +833,9 @@ resource "aws_ecs_task_definition" "monitoring" {
           name  = "GF_USERS_ALLOW_SIGN_UP"
           value = "false"
         }
-      ]
+        ], var.monitoring_clients_verify_rds_tls ? [
+        { name = "GF_DATABASE_CA_CERT_PATH", value = "/nova-rds-trust/rds-ca.pem" }
+      ] : [])
 
       secrets = [
         {

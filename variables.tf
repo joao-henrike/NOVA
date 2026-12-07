@@ -929,3 +929,9 @@ variable "monitoring_db_init_verify_rds_tls" {
   type        = bool
   default     = false
 }
+
+variable "monitoring_clients_verify_rds_tls" {
+  description = "Sandbox candidate for Grafana and both Zabbix database clients with a read-only reviewed CA volume."
+  type        = bool
+  default     = false
+}
