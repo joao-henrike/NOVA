@@ -2,6 +2,7 @@
 locals {
   alb_log_prefix = "alb"
   alb_log_bucket = "${local.name}-alb-logs-${data.aws_caller_identity.current.account_id}-${var.aws_region}"
+
   telemetry_log_names = merge(
     var.observability_vpc_flow_logs ? { flow = "/nova/${local.name}/vpc-flow" } : {},
     var.observability_rds_logs ? {
@@ -11,6 +12,7 @@ locals {
       mon-upgrade    = "/aws/rds/instance/${local.name}-monitoring-db/upgrade"
     } : {}
   )
+
   telemetry_log_arns = [for name in values(local.telemetry_log_names) : "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${name}"]
 }
 

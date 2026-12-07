@@ -848,3 +848,9 @@ variable "observability_rds_connection_threshold" {
     error_message = "Choose a positive whole connection threshold."
   }
 }
+
+variable "enable_managed_notification_topics" {
+  description = "Prepare separate encrypted SNS topics without subscribers or implicit wiring."
+  type        = bool
+  default     = false
+}
