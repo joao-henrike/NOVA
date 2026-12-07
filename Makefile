@@ -215,3 +215,7 @@ restore-sql-probe-test:
 .PHONY: restore-cleanup-test
 restore-cleanup-test:
 	python3 -m unittest discover -s finops/tests -p test_rds_restore_cleanup.py -v
+
+.PHONY: sandbox-rebuild-test
+sandbox-rebuild-test:
+	python3 -m unittest discover -s finops/tests -p test_sandbox_rebuild_gate.py -v

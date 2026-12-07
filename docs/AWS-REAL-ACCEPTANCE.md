@@ -45,3 +45,6 @@ Date 2026-12-03. PR #44, engineering/infra-priority-20261203. Execute only after
 
 ## Evidence required per phase
 Record exact commit, account/region (redact when externally shared), UTC, commands/checks, status PASS/WARN/FAIL/SKIP, image digests, sanitized output, evidence checksum, decision and operator approval. Keep raw credentials, state, plan and customer data private. Do not mark partial checks accepted. Stop on account mismatch, unsafe plan, unhealthy target, data loss, or cost uncertainty.
+
+## Fresh sandbox rebuild gate
+Before first baseline apply, run scripts/sandbox_rebuild_gate.py with --account, --protected-account, --commit, --preflight (private report.json), --preflight-sha256, --budget-name, --max-usd, --plan (private saved baseline plan, with initialized local provider schemas). It verifies scope, fresh preflight, budget, empty managed state across the three reviewed keys, absence of locks, and complete create-only baseline plan decoded from the exact binary. It returns exit 2 REVIEW_REQUIRED, not permission to apply; the plan backend provenance and resource inventory must still be independently reviewed. No destructive rebuild or automatic apply. Existing-resource rebuild remains a separate blocked operation.
