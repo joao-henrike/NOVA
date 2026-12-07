@@ -89,7 +89,7 @@ class CollectorTests(unittest.TestCase):
         payload = json.dumps({"response": "success", "info": "processed: 1; failed: 0; total: 1"}).encode()
         with patch.object(collector.socket, "create_connection") as connect, patch.object(context, "wrap_socket") as wrap:
             conn = wrap.return_value.__enter__.return_value
-            conn.recv.side_effect = [b"ZBXD\\x01" + struct.pack("<Q", len(payload)), payload]
+            conn.recv.side_effect = [b"ZBXD\x01" + struct.pack("<Q", len(payload)), payload]
             collector.sender([{"host": "NOVA", "key": "x"}], "zabbix.monitoring.internal", context)
             connect.assert_called_once_with(("zabbix.monitoring.internal", 10051), timeout=12)
             wrap.assert_called_once_with(connect.return_value.__enter__.return_value,
