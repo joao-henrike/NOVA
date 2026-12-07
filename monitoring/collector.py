@@ -13,6 +13,7 @@ import math
 import os
 import re
 import socket
+import ssl
 import struct
 import time
 import xml.etree.ElementTree as ET
@@ -297,12 +298,34 @@ def ensure_host(z, group_id, host):
                                   "tags": [{"tag": "managed-by", "value": "nova"}]})["hostids"][0]
 
 
-def ensure_items(z, items):
+def sender_config(env):
+    """Remote transport is a candidate; never silently downgrade to plaintext."""
+    host = env.get("NOVA_ZABBIX_SENDER_HOST", "127.0.0.1")
+    source = env.get("NOVA_ZABBIX_TRAPPER_HOST", "127.0.0.1")
+    files = tuple(env.get(key, "") for key in (
+        "NOVA_ZABBIX_SENDER_CA", "NOVA_ZABBIX_SENDER_CERT", "NOVA_ZABBIX_SENDER_KEY"))
+    if host == "127.0.0.1":
+        if source != host or any(files):
+            raise ValueError("Inconsistent loopback sender configuration")
+        return host, source, None
+    # Require distinct service DNS names, not public IPs, broad CIDRs or macros.
+    private_dns = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+internal"
+    if (len(host) > 253 or len(source) > 253 or host == source
+            or not re.fullmatch(private_dns, host)
+            or not re.fullmatch(private_dns, source) or not all(files)):
+        raise ValueError("Remote sender requires private service DNS and mutual TLS")
+    context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH, cafile=files[0])
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=files[1], keyfile=files[2])
+    return host, source, context
+
+
+def ensure_items(z, items, trapper_host="127.0.0.1"):
     group_id = ensure_group(z)
     for host in sorted({h for h, _ in items}):
         host_id = ensure_host(z, group_id, host)
         existing = {x["key_"]: x for x in z.call("item.get", {
-            "hostids": [host_id], "output": ["itemid", "key_", "type", "value_type", "name"]})}
+            "hostids": [host_id], "output": ["itemid", "key_", "type", "value_type", "name", "trapper_hosts"]})}
         creates = []
         for (h, key), (name, unit) in items.items():
             if h != host:
@@ -311,10 +334,12 @@ def ensure_items(z, items):
                 old = existing[key]
                 if str(old["type"]) != "2" or str(old["value_type"]) != "0" or old["name"] != name:
                     raise ValueError("Existing item requires manual review: " + key)
+                if old.get("trapper_hosts") != trapper_host:
+                    raise ValueError("Existing trapper source requires reviewed migration: " + key)
                 continue
             creates.append({"hostid": host_id, "name": name, "key_": key, "type": 2,
                             "value_type": 0, "delay": "0", "history": "7d", "trends": "90d",
-                            "units": UNIT.get(unit, ""), "trapper_hosts": "127.0.0.1",
+                            "units": UNIT.get(unit, ""), "trapper_hosts": trapper_host,
                             "description": "NOVA managed collector; no synthetic values",
                             "tags": [{"tag": "managed-by", "value": "nova"}]})
         for i in range(0, len(creates), 100):
@@ -409,20 +434,24 @@ def recv_exact(sock, n):
     return bytes(buf)
 
 
-def sender(rows):
-    """Zabbix sender protocol, restricted to loopback in the ECS task."""
+def sender(rows, host="127.0.0.1", tls=None):
+    """Zabbix sender protocol with mandatory authenticated TLS off loopback."""
+    if host != "127.0.0.1" and (tls is None or not tls.check_hostname
+                                  or tls.verify_mode != ssl.CERT_REQUIRED):
+        raise ValueError("Remote sender requires authenticated TLS")
     for i in range(0, len(rows), 200):
         batch = rows[i:i+200]
         payload = json.dumps({"request": "sender data", "data": batch}).encode()
-        with socket.create_connection(("127.0.0.1", 10051), timeout=12) as conn:
-            conn.sendall(b"ZBXD\x01" + struct.pack("<Q", len(payload)) + payload)
-            header = recv_exact(conn, 13)
-            if header[:5] != b"ZBXD\x01":
-                raise OSError("Unexpected Zabbix sender response")
-            size = struct.unpack("<Q", header[5:])[0]
-            if size > 65536:
-                raise OSError("Oversized Zabbix sender response")
-            response = json.loads(recv_exact(conn, size))
+        with socket.create_connection((host, 10051), timeout=12) as raw:
+            with (tls.wrap_socket(raw, server_hostname=host) if tls else raw) as conn:
+                conn.sendall(b"ZBXD\x01" + struct.pack("<Q", len(payload)) + payload)
+                header = recv_exact(conn, 13)
+                if header[:5] != b"ZBXD\x01":
+                    raise OSError("Unexpected Zabbix sender response")
+                size = struct.unpack("<Q", header[5:])[0]
+                if size > 65536:
+                    raise OSError("Oversized Zabbix sender response")
+                response = json.loads(recv_exact(conn, size))
         info = response.get("info", "")
         counts = re.search(r"processed:\s*(\d+);\s*failed:\s*(\d+);\s*total:\s*(\d+)", info)
         if response.get("response") != "success" or not counts or tuple(map(int, counts.groups())) != (len(batch), 0, len(batch)):
@@ -637,6 +666,7 @@ def mark_ready(clock):
 
 
 def run():
+    sender_host, trapper_host, sender_tls = sender_config(os.environ)
     catalog = decode_catalog(os.environ["NOVA_ZABBIX_CATALOG_B64"])
     variables = json.loads(os.environ["NOVA_RESOURCE_VARS"])
     interval = max(300, min(3600, int(os.getenv("NOVA_COLLECTION_SECONDS", "900"))))
@@ -654,7 +684,7 @@ def run():
         try:
             if not provisioned:
                 z.token = z.login(password)
-                groupid = ensure_items(z, items)
+                groupid = ensure_items(z, items, trapper_host)
                 ensure_triggers(z, interval)
                 ensure_dashboards(grafana, docs)
                 if os.getenv("NOVA_DASHBOARD_BUCKET"):
@@ -718,7 +748,7 @@ def run():
             # Commit cursors only for batches acknowledged by Zabbix.
             for i in range(0, len(samples), 200):
                 batch = samples[i:i+200]
-                sender(batch)
+                sender(batch, sender_host, sender_tls)
                 for s in batch:
                     last[(s["host"], s["key"])] = max(last.get((s["host"], s["key"]), 0), s["clock"])
             if healthy_cycle:

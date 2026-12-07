@@ -52,6 +52,66 @@ class CollectorTests(unittest.TestCase):
         collector.restore_cursors(FakeZabbix(), items, last)
         self.assertEqual(last, {("host", "old"): 100, ("host", "new"): 200})
 
+    def test_sender_default_and_invalid_remote_config(self):
+        self.assertEqual(collector.sender_config({}), ("127.0.0.1", "127.0.0.1", None))
+        remote = {
+            "NOVA_ZABBIX_SENDER_HOST": "zabbix.monitoring.internal",
+            "NOVA_ZABBIX_TRAPPER_HOST": "collector.monitoring.internal",
+            "NOVA_ZABBIX_SENDER_CA": "/ca.pem",
+            "NOVA_ZABBIX_SENDER_CERT": "/cert.pem",
+            "NOVA_ZABBIX_SENDER_KEY": "/key.pem",
+        }
+        for key, value in (
+            ("NOVA_ZABBIX_SENDER_HOST", "example.com"),
+            ("NOVA_ZABBIX_SENDER_HOST", "10.20.1.2"),
+            ("NOVA_ZABBIX_TRAPPER_HOST", "0.0.0.0/0"),
+            ("NOVA_ZABBIX_TRAPPER_HOST", "zabbix.monitoring.internal"),
+            ("NOVA_ZABBIX_SENDER_KEY", ""),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                collector.sender_config({**remote, key: value})
+        with patch.object(collector.ssl, "create_default_context") as factory:
+            self.assertEqual(collector.sender_config(remote), (
+                remote["NOVA_ZABBIX_SENDER_HOST"], remote["NOVA_ZABBIX_TRAPPER_HOST"],
+                factory.return_value))
+            factory.assert_called_once_with(collector.ssl.Purpose.SERVER_AUTH, cafile="/ca.pem")
+            factory.return_value.load_cert_chain.assert_called_once_with(certfile="/cert.pem", keyfile="/key.pem")
+
+    def test_remote_sender_no_plaintext_fallback(self):
+        with patch.object(collector.socket, "create_connection") as connect:
+            with self.assertRaises(ValueError):
+                collector.sender([], "zabbix.monitoring.internal")
+            connect.assert_not_called()
+
+    def test_remote_sender_authenticated_socket(self):
+        import struct
+        context = collector.ssl.SSLContext(collector.ssl.PROTOCOL_TLS_CLIENT)
+        payload = json.dumps({"response": "success", "info": "processed: 1; failed: 0; total: 1"}).encode()
+        with patch.object(collector.socket, "create_connection") as connect, patch.object(context, "wrap_socket") as wrap:
+            conn = wrap.return_value.__enter__.return_value
+            conn.recv.side_effect = [b"ZBXD\\x01" + struct.pack("<Q", len(payload)), payload]
+            collector.sender([{"host": "NOVA", "key": "x"}], "zabbix.monitoring.internal", context)
+            connect.assert_called_once_with(("zabbix.monitoring.internal", 10051), timeout=12)
+            wrap.assert_called_once_with(connect.return_value.__enter__.return_value,
+                                         server_hostname="zabbix.monitoring.internal")
+            conn.sendall.assert_called_once()
+
+    def test_existing_trapper_source_is_not_implicitly_rewritten(self):
+        class FakeZabbix:
+            def call(self, method, params):
+                if method == "hostgroup.get":
+                    return [{"groupid": "1"}]
+                if method == "host.get":
+                    return [{"hostid": "2"}]
+                if method == "item.get":
+                    return [{"itemid": "3", "key_": "metric", "name": "Metric",
+                             "type": "2", "value_type": "0", "trapper_hosts": "127.0.0.1"}]
+                raise AssertionError(method)
+        items = {("host", "metric"): ("Metric", "")}
+        self.assertEqual(collector.ensure_items(FakeZabbix(), items), "1")
+        with self.assertRaisesRegex(ValueError, "reviewed migration"):
+            collector.ensure_items(FakeZabbix(), items, "collector.monitoring.internal")
+
     def test_metric_identity_stable(self):
         a = {"namespace": "AWS/ECS", "metricName": "CPUUtilization", "dimensions": {"a": "b", "c": "d"},
              "statistic": "Average", "period": "300"}
