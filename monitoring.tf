@@ -529,9 +529,9 @@ resource "aws_ecs_task_definition" "monitoring" {
           readOnly      = false
         }
         ] : [], var.monitoring_clients_verify_rds_tls ? [{
-        sourceVolume  = "monitoring-rds-trust"
-        containerPath = "/nova-rds-trust"
-        readOnly      = true
+          sourceVolume  = "monitoring-rds-trust"
+          containerPath = "/nova-rds-trust"
+          readOnly      = true
       }] : [])
 
       logConfiguration = {
@@ -607,9 +607,9 @@ resource "aws_ecs_task_definition" "monitoring" {
           readOnly      = false
         }
         ] : [], var.monitoring_clients_verify_rds_tls ? [{
-        sourceVolume  = "monitoring-rds-trust"
-        containerPath = "/nova-rds-trust"
-        readOnly      = true
+          sourceVolume  = "monitoring-rds-trust"
+          containerPath = "/nova-rds-trust"
+          readOnly      = true
       }] : [])
 
       logConfiguration = {
@@ -781,9 +781,9 @@ resource "aws_ecs_task_definition" "monitoring" {
           readOnly      = false
         }
         ] : [], var.monitoring_clients_verify_rds_tls ? [{
-        sourceVolume  = "monitoring-rds-trust"
-        containerPath = "/nova-rds-trust"
-        readOnly      = true
+          sourceVolume  = "monitoring-rds-trust"
+          containerPath = "/nova-rds-trust"
+          readOnly      = true
       }] : [])
 
       logConfiguration = {
