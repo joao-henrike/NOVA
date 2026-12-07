@@ -249,6 +249,10 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
+      - name: Native Terraform state recovery (synthetic local state only)
+        env:
+          NOVA_NATIVE_TEST_REQUIRED: "1"
+        run: python3 -m unittest discover -s finops/tests -p test_state_recovery_native.py -v
       - name: Terraform format
         run: terraform fmt -check -recursive -diff
       - name: Root init without backend

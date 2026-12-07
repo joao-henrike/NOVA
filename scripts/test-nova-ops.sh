@@ -30,6 +30,18 @@ chmod +x "$TEMP_DIR/mock-bin/aws"
 
 # The full-infrastructure controller is syntax-checked and statically guarded without AWS access.
 bash -n "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
+for function in start_database_for_resume wait_for_database_available start_all_workloads shutdown resume; do
+  grep -qx "$function() {" "$ROOT_DIR/scripts/nova-ops-infrastructure.sh" || {
+    printf 'FAIL: missing lifecycle function %s\n' "$function" >&2; exit 1;
+  }
+done
+for stage in shutdown resume-network resume-services; do
+  grep -Fq "release_plan_gate.py\" $stage " "$ROOT_DIR/scripts/nova-ops-infrastructure.sh" || {
+    printf 'FAIL: missing exact plan approval for %s\n' "$stage" >&2; exit 1;
+  }
+done
+grep -Fq 'create_and_review_plan resume-network' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
+grep -Fq 'create_and_review_plan resume-services' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
 grep -q 'enable_nat_gateways=$nat' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
 grep -q 'enable_public_alb=$alb' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
 grep -q 'SHUTDOWN ' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"

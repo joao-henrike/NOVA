@@ -248,6 +248,53 @@ wait_for_database_stopped() {
   fail "Timed out waiting for RDS stop: $identifier"
 }
 start_database_for_resume() {
+  local identifier="$1" state
+  state="$(database_state "$identifier")"
+  case "$state" in
+    available) log "RDS instance $identifier is already available." ;;
+    stopped) log "Starting RDS instance $identifier"; aws rds start-db-instance --db-instance-identifier "$identifier" --region "$AWS_REGION" >/dev/null ;;
+    starting) log "RDS instance $identifier is already starting." ;;
+    *) fail "RDS instance $identifier is in state '$state'. Resolve transition before starting workloads." ;;
+  esac
+}
+wait_for_database_available() {
+  log "Waiting for RDS instance $1 to become available"
+  aws rds wait db-instance-available --db-instance-identifier "$1" --region "$AWS_REGION"
+}
+start_all_workloads() {
+  python3 "$ROOT_DIR/scripts/ops_capacity.py" restore --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json" --confirm "RESUME cloudstart-dev $EXPECTED_AWS_ACCOUNT_ID"
+  aws ecs wait services-stable --cluster "$CLUSTER" --services "${PROJECT_NAME}-${ENVIRONMENT}-frontend" "${PROJECT_NAME}-${ENVIRONMENT}-backend" "${PROJECT_NAME}-${ENVIRONMENT}-monitoring" --region "$AWS_REGION"
+  python3 "$ROOT_DIR/scripts/ops_capacity.py" check --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
+}
+
+shutdown() {
+  load_runtime_variables
+  initialize_terraform
+  create_and_review_plan shutdown
+  if [[ "${PREVIEW_ONLY:-false}" == true ]]; then phase shutdown PREVIEW; return; fi
+  confirm_exact "SHUTDOWN ${PROJECT_NAME}-${ENVIRONMENT} $EXPECTED_AWS_ACCOUNT_ID"
+  phase shutdown APPROVED
+  python3 "$ROOT_DIR/scripts/ops_capacity.py" capture --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"
+  stop_all_workloads
+  phase shutdown WORKLOADS_STOPPED
+  stop_database_for_shutdown "$APP_DB"
+  stop_database_for_shutdown "$MONITORING_DB"
+  wait_for_database_stopped "$APP_DB"
+  wait_for_database_stopped "$MONITORING_DB"
+  phase shutdown DATABASES_STOPPED
+  create_and_review_plan shutdown
+  python3 "$ROOT_DIR/scripts/release_plan_gate.py" shutdown "$SECRET_DIR/terraform-ops-shutdown.tfplan" "$SECRET_DIR/terraform-ops-shutdown.json"
+  log "Applying the reviewed infrastructure shutdown plan"
+  sha256sum -c "$SECRET_DIR/terraform-ops-shutdown.tfplan.sha256"
+  terraform apply -input=false -auto-approve "$SECRET_DIR/terraform-ops-shutdown.tfplan"
+  phase shutdown NETWORK_APPLIED
+  phase shutdown COMPLETE
+  log "NOVA infrastructure shutdown completed"
+  printf '\nRemoved: ECS running tasks, public ALB/listeners/target groups, per-AZ NAT Gateways and their public IPv4 allocations.\n'
+  printf 'Preserved: VPC/subnets/route tables, RDS data (instances stopped), ECR/images, secrets, logs, snapshots, and remote S3 state.\n'
+  printf 'Warning: stopped RDS instances restart automatically after seven consecutive days. Storage, backups, logs, ECR, and secrets may still cost money.\n'
+}
+resume() {
   load_runtime_variables
   initialize_terraform
   python3 "$ROOT_DIR/scripts/ops_capacity.py" verify --account "$EXPECTED_AWS_ACCOUNT_ID" --file "$SECRET_DIR/ops-capacity.json"

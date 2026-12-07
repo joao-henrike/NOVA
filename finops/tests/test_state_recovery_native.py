@@ -1,4 +1,8 @@
 import copy
+import json
+import os
+import shutil
+import tempfile
 import pathlib
 import sys
 import unittest
@@ -33,3 +37,20 @@ class NativeStateTests(unittest.TestCase):
         self.assertEqual(n.normalized(a),n.normalized(b))
         b["lineage"]="other"
         self.assertNotEqual(n.normalized(a),n.normalized(b))
+
+    def test_native_synthetic_removal(self):
+        binary=shutil.which("terraform")
+        if not binary:
+            if os.getenv("NOVA_NATIVE_TEST_REQUIRED")=="1":
+                self.fail("Terraform required for native integration test")
+            self.skipTest("Terraform unavailable in offline runner")
+        a=self.state()
+        a["resources"][0]["provider"]='provider["registry.terraform.io/hashicorp/aws"]'
+        a["resources"][0]["instances"][0]["sensitive_attributes"]=[]
+        b=copy.deepcopy(a)
+        b["resources"]=[]
+        b["serial"]=2
+        with tempfile.TemporaryDirectory() as temp:
+            result=n.native_check(str(pathlib.Path(binary).resolve()),pathlib.Path(temp),json.dumps(a).encode(),json.dumps(b).encode())
+        self.assertTrue(result["semantic_match"])
+        self.assertEqual(result["removed_count"],1)
