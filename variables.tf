@@ -830,12 +830,12 @@ variable "observability_alb_retention_days" {
 }
 
 variable "observability_cloudwatch_retention_days" {
-  description = "Retention for new encrypted CloudWatch log groups."
+  description = "Retention for opt-in encrypted CloudWatch log groups; minimum one year for security policy compliance."
   type        = number
-  default     = 30
+  default     = 365
   validation {
-    condition     = contains([7, 14, 30, 60, 90, 120, 150, 180, 365], var.observability_cloudwatch_retention_days)
-    error_message = "Choose a supported reviewed retention period."
+    condition     = contains([365, 400, 545, 731], var.observability_cloudwatch_retention_days)
+    error_message = "Choose a supported retention period of at least 365 days."
   }
 }
 
@@ -891,4 +891,35 @@ variable "zabbix_initial_api_password" {
   type        = string
   sensitive   = true
   default     = null
+}
+
+variable "backend_verify_rds_tls" {
+  description = "Opt in to PostgreSQL verify-full for backend, migration and database bootstrap with an independently reviewed regional CA and compatible image digest."
+  type        = bool
+  default     = false
+
+  validation {
+    condition = !var.backend_verify_rds_tls || (
+      var.environment == "dev" &&
+      var.aws_region == "us-east-1" &&
+      var.backend_image_digest != "" &&
+      length(var.rds_ca_bundle_pem) > 0 &&
+      length(var.rds_ca_bundle_pem) <= 16384 &&
+      can(regex("^[0-9a-f]{64}$", var.rds_ca_bundle_sha256)) &&
+      sha256(var.rds_ca_bundle_pem) == var.rds_ca_bundle_sha256
+    )
+    error_message = "Verified RDS TLS requires a reviewed image digest and exact regional CA bundle hash."
+  }
+}
+
+variable "rds_ca_bundle_pem" {
+  description = "Reviewed public regional RDS CA certificate bundle (not a private key)."
+  type        = string
+  default     = ""
+}
+
+variable "rds_ca_bundle_sha256" {
+  description = "Independently reviewed SHA-256 of the regional RDS CA bundle bytes."
+  type        = string
+  default     = ""
 }

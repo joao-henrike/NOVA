@@ -24,3 +24,9 @@ class ObservabilityContracts(unittest.TestCase):
         self.assertIn('"aws:SourceAccount" = data.aws_caller_identity.current.account_id',source)
         for path in ("rds.tf","monitoring.tf"):
             self.assertIn('enabled_cloudwatch_logs_exports = var.observability_rds_logs ? ["postgresql", "upgrade"] : []',(ROOT/path).read_text())
+
+    def test_cloudwatch_minimum_retention(self):
+        variables=(ROOT/"variables.tf").read_text()
+        section=variables.split('variable "observability_cloudwatch_retention_days" {',1)[1].split('variable "',1)[0]
+        self.assertRegex(section,r"default\s*=\s*365")
+        self.assertIn("contains([365, 400, 545, 731]",section)

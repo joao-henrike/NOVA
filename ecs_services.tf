@@ -12,6 +12,16 @@ locals {
 }
 
 
+# Public CA trust material, never a password or private key. Exact hash is
+# reviewed independently before opt-in.
+locals {
+  backend_rds_tls_environment = var.backend_verify_rds_tls ? [
+    { name = "DB_RDS_VERIFY_FULL", value = "true" },
+    { name = "DB_RDS_CA_BUNDLE", value = var.rds_ca_bundle_pem },
+    { name = "DB_RDS_CA_SHA256", value = var.rds_ca_bundle_sha256 },
+  ] : []
+}
+
 resource "aws_ecs_task_definition" "frontend" {
   family                   = "${local.name}-frontend"
   network_mode             = "awsvpc"
@@ -126,7 +136,7 @@ resource "aws_ecs_task_definition" "backend" {
         }
       ]
 
-      environment = [
+      environment = concat([
         {
           name  = "APP_ENV"
           value = var.environment
@@ -151,7 +161,7 @@ resource "aws_ecs_task_definition" "backend" {
           name  = "AUTH_COOKIE_SECURE"
           value = tostring(var.environment == "prod" || var.acm_certificate_arn != "")
         }
-      ]
+      ], local.backend_rds_tls_environment)
 
       secrets = concat(
         var.deploy_application ? [
@@ -246,14 +256,14 @@ resource "aws_ecs_task_definition" "db_bootstrap" {
         }
       }
 
-      environment = [
+      environment = concat([
         { name = "DB_HOST", value = aws_db_instance.this.address },
         { name = "DB_PORT", value = tostring(aws_db_instance.this.port) },
         { name = "DB_NAME", value = var.db_name },
         { name = "DB_ADMIN_USER", value = var.db_username },
         { name = "DB_RUNTIME_USER", value = var.db_runtime_username },
         { name = "DB_MIGRATOR_USER", value = var.db_migrator_username },
-      ]
+      ], local.backend_rds_tls_environment)
 
       secrets = concat(
         [
@@ -321,13 +331,13 @@ resource "aws_ecs_task_definition" "db_migration" {
         }
       }
 
-      environment = [
+      environment = concat([
         { name = "APP_ENV", value = var.environment },
         { name = "DB_HOST", value = aws_db_instance.this.address },
         { name = "DB_PORT", value = tostring(aws_db_instance.this.port) },
         { name = "DB_NAME", value = var.db_name },
         { name = "DB_USER", value = var.db_migrator_username },
-      ]
+      ], local.backend_rds_tls_environment)
 
       secrets = var.db_migrator_secret_arn == "" ? [] : [
         {

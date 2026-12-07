@@ -187,7 +187,7 @@ resource "aws_secretsmanager_secret_version" "grafana_admin" {
     password          = var.grafana_admin_password
     database_password = terraform_data.grafana_storage_keys.output.database_password
     encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
-  }, var.grafana_independent_storage_initialization ? {
+    }, var.grafana_independent_storage_initialization ? {
     zabbix_password = terraform_data.zabbix_api_password[0].output
   } : {}))
 
