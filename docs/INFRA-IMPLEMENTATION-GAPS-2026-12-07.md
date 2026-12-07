@@ -51,3 +51,5 @@ Added isolated Terraform-native local duplicate-state rehearsal (state list, dry
 
 ## RDS follow-up
 Prior CI 47898518049 7/8, native state comparison failed; all other jobs passed. Added narrow absent/null check_results normalization and field-only mismatch diagnostics. Restore requires distinct protected account, exact subnet group ARN and local-only routes; bounded status validates immutable target and security metadata. SQL integrity, authorized probe network, cleanup, rebuild and sandbox acceptance remain pending. No AWS mutation.
+
+Synthetic restore fixture SQL probe implemented: exact RDS target, restricted probe SG, TLS verify-full, read-only SQL schema/PK/content comparison and digest-only report. Added actual disposable PostgreSQL CI integration test. Full application and Grafana data acceptance, actual probe networking, controlled rebuild and cleanup still pending. No AWS calls.

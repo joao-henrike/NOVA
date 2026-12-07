@@ -207,3 +207,7 @@ monitoring-images-preview:
 .PHONY: state-recovery-native-test
 state-recovery-native-test:
 	python3 -m unittest discover -s finops/tests -p test_state_recovery_native.py -v
+
+.PHONY: restore-sql-probe-test
+restore-sql-probe-test:
+	python3 -m unittest discover -s finops/tests -p test_rds_restore_sql_probe.py -v
