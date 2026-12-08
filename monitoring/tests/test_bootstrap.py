@@ -8,20 +8,19 @@ from monitoring import bootstrap
 
 
 class MonitoringTests(unittest.TestCase):
-    def test_independent_zabbix_credential_stable_across_grafana_change(self):
-        independent = "synthetic-zabbix-password"
+    def test_independent_zabbix_credential_is_independent_of_grafana(self):
+        independent = "synthetic-zabbix-password-32-characters-minimum"
         self.assertEqual(bootstrap.resolve_zabbix_password({
             "GRAFANA_PASSWORD": "before", "ZABBIX_PASSWORD": independent}), independent)
         self.assertEqual(bootstrap.resolve_zabbix_password({
             "GRAFANA_PASSWORD": "after", "ZABBIX_PASSWORD": independent}), independent)
 
-    def test_legacy_derivation_and_explicit_empty_rejected(self):
-        first = bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "legacy"})
-        self.assertEqual(first, bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "legacy"}))
-        self.assertEqual(len(first), 64)
-        self.assertNotEqual(first, bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "changed"}))
-        with self.assertRaises(bootstrap.MonitoringError):
-            bootstrap.resolve_zabbix_password({"GRAFANA_PASSWORD": "legacy", "ZABBIX_PASSWORD": ""})
+    def test_zabbix_password_is_required_and_never_derived(self):
+        for env in ({}, {"GRAFANA_PASSWORD": "legacy"},
+                    {"ZABBIX_PASSWORD": ""}, {"ZABBIX_PASSWORD": "too-short"}):
+            with self.subTest(env=env), self.assertRaises(bootstrap.MonitoringError):
+                bootstrap.resolve_zabbix_password(env)
+
 
     def test_dashboard_uses_live_zabbix_and_cloudwatch_data_sources(self):
         result = bootstrap.dashboards(
@@ -171,7 +170,7 @@ class MonitoringTests(unittest.TestCase):
 
     def test_zabbix_password_first_boot_is_rotated_once(self):
         z = bootstrap.Zabbix("http://example.invalid/api")
-        password = "a-new-strong-password-123"
+        password = "a-new-strong-password-1234567890"
         attempts = []
         calls = []
         def fake_login(value):
@@ -190,10 +189,55 @@ class MonitoringTests(unittest.TestCase):
             raise AssertionError(method)
         z.login = fake_login
         z.call = fake_call
-        z.authenticate(password)
+        z.authenticate(password, mode="fresh")
         self.assertEqual(attempts, [password, "zabbix", password])
         self.assertEqual([name for name, _ in calls], ["user.get", "user.update"])
         self.assertEqual(z.token, "token")
+
+    def test_zabbix_legacy_credential_migrates_once_without_default_fallback(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        old_password = "legacy-existing-admin-password"
+        new_password = "new-independent-admin-password-32-characters"
+        attempts = []
+        calls = []
+
+        def fake_login(value):
+            attempts.append(value)
+            if value == old_password:
+                return "legacy-token"
+            if value == new_password:
+                if attempts.count(new_password) == 1:
+                    raise bootstrap.MonitoringError("not initialized")
+                return "new-token"
+            raise bootstrap.MonitoringError("wrong credential")
+
+        def fake_call(method, params=None):
+            calls.append((method, params))
+            if method == "user.get":
+                return [{"userid": "1"}]
+            if method == "user.update":
+                self.assertEqual(params["current_passwd"], old_password)
+                self.assertEqual(params["passwd"], new_password)
+                return {"userids": ["1"]}
+            raise AssertionError(method)
+
+        z.login = fake_login
+        z.call = fake_call
+        z.authenticate(new_password, mode="legacy", legacy_password=old_password)
+        self.assertEqual(attempts, [new_password, old_password, new_password])
+        self.assertEqual([name for name, _ in calls], ["user.get", "user.update"])
+        self.assertEqual(z.token, "new-token")
+
+    def test_zabbix_steady_mode_fails_closed_without_default_fallback(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        attempts = []
+        def fake_login(value):
+            attempts.append(value)
+            raise bootstrap.MonitoringError("wrong credential")
+        z.login = fake_login
+        with self.assertRaisesRegex(bootstrap.MonitoringError, "steady mode"):
+            z.authenticate("new-independent-admin-password-32-characters", mode="steady")
+        self.assertEqual(attempts, ["new-independent-admin-password-32-characters"])
 
     def test_zabbix_login_never_reuses_old_authentication_token(self):
         z = bootstrap.Zabbix("http://zabbix.invalid/api_jsonrpc.php")
