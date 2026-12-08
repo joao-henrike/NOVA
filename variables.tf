@@ -887,10 +887,34 @@ variable "grafana_initial_encryption_key" {
 }
 
 variable "zabbix_initial_api_password" {
-  description = "Independent initial Zabbix API password for fresh sandbox initialization; use a private input file."
+  description = "Independent Zabbix Admin API password used by fresh, legacy-migration and steady monitoring modes; supply through a private input file."
   type        = string
   sensitive   = true
   default     = null
+}
+
+variable "zabbix_api_password_mode" {
+  description = "Explicit monitoring credential lifecycle: fresh for a distinct empty sandbox, legacy for one approved current-to-new password migration, steady after legacy removal; disabled blocks monitoring task deployment."
+  type        = string
+  default     = "disabled"
+
+  validation {
+    condition     = contains(["disabled", "fresh", "legacy", "steady"], var.zabbix_api_password_mode)
+    error_message = "Choose disabled, fresh, legacy or steady Zabbix credential mode."
+  }
+}
+
+variable "zabbix_legacy_api_password" {
+  description = "Existing Zabbix Admin API password used only for the one-time legacy migration mode; remove after the new credential has been verified."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "zabbix_legacy_rotation_approved" {
+  description = "Explicit operator approval for the one-time current Admin password to independent password migration in the existing development environment."
+  type        = bool
+  default     = false
 }
 
 variable "backend_verify_rds_tls" {
