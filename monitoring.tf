@@ -163,7 +163,10 @@ resource "terraform_data" "grafana_storage_keys" {
 # Preserve the new independent Zabbix API password once initialized. Never
 # silently switch an initialized deployment back to the legacy derivation.
 resource "terraform_data" "zabbix_api_password" {
-  count = var.grafana_independent_storage_initialization ? 1 : 0
+  count = (
+    var.grafana_independent_storage_initialization ||
+    var.zabbix_api_password_mode != "disabled"
+  ) ? 1 : 0
   input = var.zabbix_initial_api_password
 
   lifecycle {
@@ -171,25 +174,46 @@ resource "terraform_data" "zabbix_api_password" {
     ignore_changes  = [input]
     precondition {
       condition = (
+        var.environment == "dev" &&
+        var.zabbix_api_password_mode != "disabled" &&
         try(length(var.zabbix_initial_api_password) >= 32, false) &&
         var.zabbix_initial_api_password != var.grafana_admin_password &&
         var.zabbix_initial_api_password != var.grafana_initial_database_password &&
-        var.zabbix_initial_api_password != var.grafana_initial_encryption_key
+        var.zabbix_initial_api_password != var.grafana_initial_encryption_key &&
+        (
+          var.zabbix_api_password_mode == "fresh" ? (
+            can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+            var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+            var.zabbix_legacy_api_password == null
+          ) : var.zabbix_api_password_mode == "legacy" ? (
+            var.zabbix_legacy_rotation_approved &&
+            try(length(var.zabbix_legacy_api_password) >= 12, false) &&
+            var.zabbix_legacy_api_password != var.zabbix_initial_api_password
+          ) : var.zabbix_api_password_mode == "steady" ? (
+            var.zabbix_legacy_api_password == null
+          ) : false
+        )
       )
-      error_message = "Use an independently generated Zabbix API password in the fresh sandbox."
+      error_message = "Zabbix password setup requires explicit fresh, legacy-migration or steady mode with distinct protected credentials."
     }
   }
 }
 
 resource "aws_secretsmanager_secret_version" "grafana_admin" {
   secret_id = aws_secretsmanager_secret.grafana_admin.id
-  secret_string = jsonencode(merge({
-    password          = var.grafana_admin_password
-    database_password = terraform_data.grafana_storage_keys.output.database_password
-    encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
-    }, var.grafana_independent_storage_initialization ? {
-    zabbix_password = terraform_data.zabbix_api_password[0].output
-  } : {}))
+  secret_string = jsonencode(merge(
+    {
+      password          = var.grafana_admin_password
+      database_password = terraform_data.grafana_storage_keys.output.database_password
+      encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
+    },
+    var.zabbix_api_password_mode != "disabled" ? {
+      zabbix_password = terraform_data.zabbix_api_password[0].output
+    } : {},
+    var.zabbix_api_password_mode == "legacy" ? {
+      zabbix_legacy_password = var.zabbix_legacy_api_password
+    } : {}
+  ))
 
   lifecycle {
     precondition {
@@ -199,6 +223,14 @@ resource "aws_secretsmanager_secret_version" "grafana_admin" {
         try(terraform_data.zabbix_api_password[0].output == var.zabbix_initial_api_password, false)
       )
       error_message = "Existing persisted Grafana keys differ; a reviewed data migration is required, not reinitialization."
+    }
+
+    precondition {
+      condition = (
+        var.zabbix_api_password_mode == "disabled" ||
+        try(terraform_data.zabbix_api_password[0].output == var.zabbix_initial_api_password, false)
+      )
+      error_message = "Persisted Zabbix API credential differs; use an explicit migration, never silently reinitialize it."
     }
   }
 }
@@ -917,15 +949,23 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "NOVA_CLUSTER", value = aws_ecs_cluster.this.name },
         { name = "NOVA_APPLICATION_DB", value = aws_db_instance.this.identifier },
         { name = "NOVA_MONITORING_DB", value = aws_db_instance.monitoring.identifier },
+        { name = "ZABBIX_PASSWORD_MODE", value = var.zabbix_api_password_mode }
       ]
 
-      secrets = concat([{
-        name      = "GRAFANA_PASSWORD"
-        valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:password::"
-        }], var.grafana_independent_storage_initialization ? [{
-        name      = "ZABBIX_PASSWORD"
-        valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:zabbix_password::"
-      }] : [])
+      secrets = concat(
+        [{
+          name      = "GRAFANA_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:password::"
+        }],
+        var.zabbix_api_password_mode != "disabled" ? [{
+          name      = "ZABBIX_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:zabbix_password::"
+        }] : [],
+        var.zabbix_api_password_mode == "legacy" ? [{
+          name      = "ZABBIX_LEGACY_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:zabbix_legacy_password::"
+        }] : []
+      )
 
       dependsOn = [
         { containerName = "zabbix-web", condition = "HEALTHY" },
@@ -941,6 +981,13 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
     }
   ])
+
+  lifecycle {
+    precondition {
+      condition = var.zabbix_api_password_mode != "disabled"
+      error_message = "Monitoring task deployment requires an explicit independent Zabbix API credential mode; disabled legacy derivation is no longer supported."
+    }
+  }
 
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-task"
