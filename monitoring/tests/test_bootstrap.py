@@ -261,7 +261,7 @@ class MonitoringTests(unittest.TestCase):
         z = bootstrap.Zabbix("http://example.invalid/api")
         with patch.object(z, "login", side_effect=bootstrap.MonitoringError("denied")):
             with self.assertRaisesRegex(bootstrap.MonitoringError, "recover"):
-                z.authenticate("valid-length-password-987")
+                z.authenticate("valid-length-password-987012345678901234567890")
 
     def test_grafana_sources_create_once_then_update(self):
         grafana = bootstrap.Grafana("http://grafana:3000", "admin-password")
