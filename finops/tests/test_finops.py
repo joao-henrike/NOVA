@@ -1,6 +1,5 @@
 """FinOps offline contracts, without any AWS access."""
 import datetime as dt
-import json
 import importlib.util
 import tempfile
 from pathlib import Path
@@ -13,29 +12,14 @@ f=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(f)
 
 class FinopsTests(unittest.TestCase):
-    def test_collection_summary_does_not_expose_resource_details(self):
-        sensitive = "private-resource-identifier-123456789012"
-        sample = {
-            "timestamp_utc": "2026-12-08T23:00:00Z",
-            "billing_status": "refreshed",
-            "resources": {
-                "services": {"backend": {"task_arn": sensitive}},
-                "rds": [{"name": sensitive, "endpoint": "db.private.example"}],
-                "nat": [{"id": sensitive}],
-            },
-            "recent_log_errors": {"/ecs/private-service-name": {"at_least": 2}},
-            "errors": ["AWS operation failed for " + sensitive],
-        }
-        rendered = json.dumps(f.collection_summary(sample))
-        self.assertNotIn(sensitive, rendered)
-        self.assertNotIn("db.private.example", rendered)
-        self.assertNotIn("private-service-name", rendered)
-        self.assertNotIn("AWS operation failed", rendered)
-        self.assertIn('"billing_status": "refreshed"', rendered)
-        self.assertIn('"services_observed": 1', rendered)
-        self.assertIn('"rds_instances_observed": 1', rendered)
-        self.assertIn('"nat_gateways_observed": 1', rendered)
-        self.assertIn('"error_count": 1', rendered)
+    def test_collection_receipt_contains_no_sample_data(self):
+        with patch.object(f, "now", return_value=dt.datetime(
+                2026, 12, 8, 23, 0, tzinfo=dt.timezone.utc)):
+            receipt = f.collection_receipt()
+        self.assertEqual(receipt, {
+            "event": "finops_collection_recorded",
+            "recorded_at_utc": "2026-12-08T23:00:00Z",
+        })
 
     def test_account_guard(self):
         with patch.object(f,"aws",return_value={"Account":"000000000000"}):
