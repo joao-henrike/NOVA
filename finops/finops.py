@@ -273,25 +273,9 @@ def collect(db,days=30,logs=False,force=False):
         db.execute("INSERT INTO samples VALUES(?,?)",(stamp,json.dumps(sample)))
     return sample
 
-def collection_summary(sample):
-    """Return a terminal-safe summary; full telemetry remains in the private SQLite record."""
-    resources = sample.get("resources")
-    resources = resources if isinstance(resources, dict) else {}
-    services = resources.get("services")
-    rds = resources.get("rds")
-    nat = resources.get("nat")
-    log_groups = sample.get("recent_log_errors")
-    errors = sample.get("errors")
-    return {
-        "timestamp_utc": sample.get("timestamp_utc"),
-        "billing_status": sample.get("billing_status"),
-        "telemetry_available": bool(resources),
-        "services_observed": len(services) if isinstance(services, dict) else 0,
-        "rds_instances_observed": len(rds) if isinstance(rds, list) else 0,
-        "nat_gateways_observed": len(nat) if isinstance(nat, list) else 0,
-        "log_groups_checked": len(log_groups) if isinstance(log_groups, dict) else 0,
-        "error_count": len(errors) if isinstance(errors, list) else 0,
-    }
+def collection_receipt():
+    """Return a data-free terminal receipt; the full sample stays in private SQLite."""
+    return {"event": "finops_collection_recorded", "recorded_at_utc": iso(now())}
 
 
 def price_update(db, calculator_id=None, force=False):
@@ -431,7 +415,7 @@ def main():
         bind_account(db)
         if args.action=="collect":
             sample=collect(db,args.days,args.logs,args.force_billing)
-            print(json.dumps(collection_summary(sample), indent=2))
+            print(json.dumps(collection_receipt(), indent=2))
             if sample["errors"] or sample["billing_status"]=="partial": return 2
         elif args.action=="report":
             print(json.dumps(report(db,args.days),indent=2))
