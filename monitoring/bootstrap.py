@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import sys
@@ -84,34 +83,60 @@ class Zabbix:
             )
         return response["result"]
 
-    def authenticate(self, password):
-        if not password or len(password) < 12:
-            raise MonitoringError("ZABBIX_PASSWORD must contain at least 12 characters")
+    def authenticate(self, password, mode="steady", legacy_password=None):
+        if not password or len(password) < 32:
+            raise MonitoringError("ZABBIX_PASSWORD must contain at least 32 characters")
+        if mode not in {"fresh", "legacy", "steady"}:
+            raise MonitoringError("ZABBIX_PASSWORD_MODE must be fresh, legacy or steady")
+        if mode == "legacy":
+            if not legacy_password or len(legacy_password) < 12 or legacy_password == password:
+                raise MonitoringError("Legacy Zabbix rotation requires a distinct existing credential")
+        elif legacy_password is not None:
+            raise MonitoringError("ZABBIX_LEGACY_PASSWORD is allowed only in legacy mode")
+
         try:
             self.token = self.login(password)
             return
         except MonitoringError:
             pass
-        # Fresh Zabbix images initially contain Admin/zabbix. Rotate once, then
-        # log in with the stable, securely supplied password on all future boots.
-        try:
-            default_token = self.login("zabbix")
-        except MonitoringError as exc:
+
+        if mode == "legacy":
+            # This path is an explicit one-deployment migration. Never fall back
+            # to the image default if the supplied existing credential fails.
+            try:
+                old_token = self.login(legacy_password)
+            except MonitoringError as exc:
+                raise MonitoringError(
+                    "Zabbix legacy credential did not authenticate; migration stopped without changing the account."
+                ) from exc
+            self.token = old_token
+            current_password = legacy_password
+            status = "legacy Admin credential migrated"
+        elif mode == "fresh":
+            # Only an explicitly declared fresh sandbox may use the image default.
+            try:
+                self.token = self.login("zabbix")
+            except MonitoringError as exc:
+                raise MonitoringError(
+                    "Fresh Zabbix Admin credentials do not match the image default; use legacy migration mode."
+                ) from exc
+            current_password = "zabbix"
+            status = "initial Admin credential initialized"
+        else:
             raise MonitoringError(
-                "Zabbix Admin credentials do not match the configured secret; "
-                "recover the correct credential before restarting."
-            ) from exc
-        self.token = default_token
+                "Zabbix Admin credential mismatch in steady mode; automatic default-password fallback is disabled."
+            )
+
         users = self.call("user.get", {"filter": {"username": ["Admin"]}, "output": ["userid"]})
         if len(users) != 1:
             raise MonitoringError("Cannot uniquely identify Zabbix Admin")
         self.call("user.update", {
             "userid": users[0]["userid"],
-            "current_passwd": "zabbix",
+            "current_passwd": current_password,
             "passwd": password,
         })
         self.token = self.login(password)
-        print("Zabbix: initial Admin password rotated")
+        print("Zabbix: " + status)
 
     def ensure_health_checks(self, web_url, grafana_health_url):
         groups = self.call("hostgroup.get", {"filter": {"name": ["NOVA Monitoring"]}, "output": ["groupid"]})
@@ -322,16 +347,12 @@ class Grafana:
 
 
 def resolve_zabbix_password(env):
-    # Legacy deployments must retain their existing derivation until an
-    # authorized migration. Explicit empty input is a configuration error.
-    if "ZABBIX_PASSWORD" in env:
-        password = env["ZABBIX_PASSWORD"]
-        if len(password) < 12:
-            raise MonitoringError("ZABBIX_PASSWORD too short")
-        return password
-    return hashlib.sha256(
-        ("NOVA-ZABBIX:" + env["GRAFANA_PASSWORD"]).encode("utf-8")
-    ).hexdigest()
+    # No password derivation or Grafana credential reuse: the API credential
+    # must arrive explicitly from the selected Secrets Manager version.
+    password = env.get("ZABBIX_PASSWORD")
+    if not password or len(password) < 32:
+        raise MonitoringError("ZABBIX_PASSWORD missing or shorter than 32 characters")
+    return password
 
 
 def run():
@@ -344,7 +365,11 @@ def run():
 
     zabbix = Zabbix(zabbix_url)
     retry("Zabbix API", lambda: zabbix.call("apiinfo.version"))
-    zabbix.authenticate(zabbix_password)
+    zabbix.authenticate(
+        zabbix_password,
+        os.getenv("ZABBIX_PASSWORD_MODE", "steady"),
+        os.environ.get("ZABBIX_LEGACY_PASSWORD"),
+    )
     retry("Grafana HTTP health", lambda: http_json(grafana_url + "/api/health"))
     zabbix.ensure_health_checks(
         os.environ["ZABBIX_WEB_CHECK_URL"], os.environ["GRAFANA_HEALTH_CHECK_URL"]
