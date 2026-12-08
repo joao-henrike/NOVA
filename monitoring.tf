@@ -989,6 +989,8 @@ resource "aws_ecs_task_definition" "monitoring" {
     }
   }
 
+  depends_on = [aws_secretsmanager_secret_version.grafana_admin]
+
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-task"
     Component = "monitoring"
