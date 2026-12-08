@@ -185,11 +185,11 @@ resource "terraform_data" "zabbix_api_password" {
             can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
             var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
             var.zabbix_legacy_api_password == null
-          ) : var.zabbix_api_password_mode == "legacy" ? (
+            ) : var.zabbix_api_password_mode == "legacy" ? (
             var.zabbix_legacy_rotation_approved &&
             try(length(var.zabbix_legacy_api_password) >= 12, false) &&
             var.zabbix_legacy_api_password != var.zabbix_initial_api_password
-          ) : var.zabbix_api_password_mode == "steady" ? (
+            ) : var.zabbix_api_password_mode == "steady" ? (
             var.zabbix_legacy_api_password == null
           ) : false
         )
@@ -984,7 +984,7 @@ resource "aws_ecs_task_definition" "monitoring" {
 
   lifecycle {
     precondition {
-      condition = var.zabbix_api_password_mode != "disabled"
+      condition     = var.zabbix_api_password_mode != "disabled"
       error_message = "Monitoring task deployment requires an explicit independent Zabbix API credential mode; disabled legacy derivation is no longer supported."
     }
   }
