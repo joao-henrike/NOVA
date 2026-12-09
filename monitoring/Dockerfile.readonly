@@ -4,7 +4,10 @@ FROM zabbix/zabbix-server-pgsql:alpine-7.4.15 AS zabbix-server
 VOLUME ["/etc/zabbix","/run/zabbix","/tmp","/var/lib/zabbix"]
 
 FROM zabbix/zabbix-web-nginx-pgsql:alpine-7.4.15 AS zabbix-web
-VOLUME ["/etc/zabbix","/etc/nginx","/var/lib/nginx","/var/lib/php/session","/run","/tmp"]
+# Preserve upstream TLS 1.2/1.3 cipher policy and require an authorized client
+# certificate whenever the optional 8443 HTTPS listener is enabled by mounts.
+COPY monitoring/nginx/zabbix-web-mtls-server-ssl.conf /etc/nginx/includes/server-ssl.conf
+VOLUME ["/etc/zabbix","/etc/nginx","/etc/ssl/nginx","/var/lib/nginx","/var/lib/php/session","/run","/tmp"]
 
 FROM grafana/grafana:13.2.3 AS grafana
 VOLUME ["/var/lib/grafana","/tmp"]
