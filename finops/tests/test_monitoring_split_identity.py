@@ -18,6 +18,17 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
         self.assertNotIn('resource "aws_secretsmanager_secret_rotation"', self.tf)
         self.assertIn("var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id", self.tf)
 
+    def test_split_tls_secret_slots_are_empty_metadata_only(self):
+        match = re.search(r'monitoring_split_secret_keys = toset\\(\\[(.*?)\\]\\)', self.tf)
+        self.assertIsNotNone(match)
+        keys = set(re.findall(r'"([^"]+)"', match.group(1)))
+        self.assertTrue({
+            "zabbix-server-tls", "zabbix-web-tls",
+            "grafana-zabbix-client-tls", "collector-sender-tls",
+        }.issubset(keys))
+        self.assertEqual(len(keys), 9)
+        self.assertNotIn('resource "aws_secretsmanager_secret_version"', self.tf)
+
     def test_secret_assignment_least_privilege(self):
         block = self.tf.split("monitoring_split_secret_access = {", 1)[1].split("}", 1)[0]
         actual = {key: set(re.findall(r'"([^"]+)"', value))
