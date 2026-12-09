@@ -566,7 +566,7 @@ locals {
             restartAttemptPeriod = 60
           }
           healthCheck = {
-            command = ["CMD-SHELL", "test -f /tmp/nova-monitoring-ready && test $(( $(date +%s) - $(cat /tmp/nova-monitoring-ready) )) -lt ${local.monitoring_collection_seconds * 2}"]
+            command     = ["CMD-SHELL", "test -f /tmp/nova-monitoring-ready && test $(( $(date +%s) - $(cat /tmp/nova-monitoring-ready) )) -lt ${local.monitoring_collection_seconds * 2}"]
             interval    = 30
             timeout     = 5
             retries     = 3

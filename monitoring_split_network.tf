@@ -15,12 +15,12 @@ locals {
   # health probes are Zabbix Server -> Web:8080 and Server -> Grafana:3000,
   # both restricted to the Zabbix Server security group.
   monitoring_split_edges = {
-    collector_grafana = { source = "collector", target = "grafana", port = 8443 }
-    collector_web     = { source = "collector", target = "zabbix-web", port = 8443 }
-    grafana_web       = { source = "grafana", target = "zabbix-web", port = 8443 }
-    collector_server  = { source = "collector", target = "zabbix-server", port = 10051 }
-    web_server        = { source = "zabbix-web", target = "zabbix-server", port = 10051 }
-    server_web_health = { source = "zabbix-server", target = "zabbix-web", port = 8080 }
+    collector_grafana     = { source = "collector", target = "grafana", port = 8443 }
+    collector_web         = { source = "collector", target = "zabbix-web", port = 8443 }
+    grafana_web           = { source = "grafana", target = "zabbix-web", port = 8443 }
+    collector_server      = { source = "collector", target = "zabbix-server", port = 10051 }
+    web_server            = { source = "zabbix-web", target = "zabbix-server", port = 10051 }
+    server_web_health     = { source = "zabbix-server", target = "zabbix-web", port = 8080 }
     server_grafana_health = { source = "zabbix-server", target = "grafana", port = 3000 }
   }
 }
