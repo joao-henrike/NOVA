@@ -24,7 +24,7 @@ class MonitoringSplitServiceRegistrationTests(unittest.TestCase):
         self.assertIn('resource "aws_ecs_service" "monitoring_split"', self.tf)
         self.assertIn('toset(["zabbix-server", "zabbix-web", "grafana", "collector"])', self.tf)
         self.assertIn("desired_count       = 0", self.tf)
-        self.assertIn('launch_type     = "FARGATE"', self.tf)
+        self.assertIn('launch_type         = "FARGATE"', self.tf)
         self.assertIn('scheduling_strategy = "REPLICA"', self.tf)
 
     def test_services_bind_private_subnets_security_groups_and_cloud_map(self):
