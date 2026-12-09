@@ -23,11 +23,11 @@ locals {
 resource "aws_ecs_service" "monitoring_split" {
   for_each = var.monitoring_split_service_registration_candidate ? local.monitoring_split_service_names : toset([])
 
-  name            = "${local.name}-monitoring-split-${each.key}"
-  cluster         = aws_ecs_cluster.this.id
-  task_definition = aws_ecs_task_definition.monitoring_split[each.key].arn
-  desired_count   = 0
-  launch_type     = "FARGATE"
+  name                = "${local.name}-monitoring-split-${each.key}"
+  cluster             = aws_ecs_cluster.this.id
+  task_definition     = aws_ecs_task_definition.monitoring_split[each.key].arn
+  desired_count       = 0
+  launch_type         = "FARGATE"
   scheduling_strategy = "REPLICA"
 
   # This phase registers metadata and Cloud Map only. Do not attach a target
@@ -35,9 +35,9 @@ resource "aws_ecs_service" "monitoring_split" {
   availability_zone_rebalancing      = "DISABLED"
   deployment_minimum_healthy_percent = 0
   deployment_maximum_percent         = 100
-  enable_execute_command              = false
-  enable_ecs_managed_tags              = true
-  propagate_tags                       = "SERVICE"
+  enable_execute_command             = false
+  enable_ecs_managed_tags            = true
+  propagate_tags                     = "SERVICE"
 
   network_configuration {
     subnets          = [for subnet in aws_subnet.private_app : subnet.id]
