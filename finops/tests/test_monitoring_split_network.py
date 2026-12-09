@@ -26,11 +26,13 @@ class MonitoringSplitNetworkTests(unittest.TestCase):
             ("grafana", "zabbix-web", "8443"),
             ("collector", "zabbix-server", "10051"),
             ("zabbix-web", "zabbix-server", "10051"),
-            ("zabbix-server", "zabbix-web", "8443"),
-            ("zabbix-server", "grafana", "8443"),
+            ("zabbix-server", "zabbix-web", "8080"),
+            ("zabbix-server", "grafana", "3000"),
         })
         self.assertEqual(self.tf.count('cidr_ipv4         = "0.0.0.0/0"'), 1)
-        self.assertNotIn("port = 8080", self.tf)
+        self.assertNotIn("port = 80 }", self.tf)
+        self.assertIn("port = 8080", self.tf)
+        self.assertIn("port = 3000", self.tf)
         self.assertIn("referenced_security_group_id = aws_security_group.monitoring_split[each.value.source].id", self.tf)
 
     def test_collector_has_no_database_access(self):
@@ -39,9 +41,20 @@ class MonitoringSplitNetworkTests(unittest.TestCase):
         self.assertIn('"db-init"', db)
         self.assertIn("from_port                    = 5432", self.tf)
 
+    def test_alb_reaches_only_grafana_http_listener(self):
+        rule = self.tf.split('resource "aws_vpc_security_group_ingress_rule" "monitoring_split_grafana_from_alb"', 1)[1]
+        rule = rule.split('output "monitoring_split_security_group_ids"', 1)[0]
+        self.assertIn('referenced_security_group_id = aws_security_group.alb.id', rule)
+        self.assertIn("var.grafana_container_port", rule)
+        self.assertNotRegex(rule, r"from_port\s*=\s*8443")
+        self.assertNotRegex(rule, r"to_port\s*=\s*8443")
+        self.assertIn("var.enable_public_alb", rule)
+
     def test_registry_is_private_and_no_public_ingress(self):
         self.assertIn('type = "A"', self.tf)
         self.assertIn('routing_policy = "MULTIVALUE"', self.tf)
         self.assertIn("aws_service_discovery_private_dns_namespace.monitoring", self.tf)
-        self.assertNotIn("aws_security_group.alb", self.tf)
+        self.assertIn("aws_security_group.alb", self.tf)
+        self.assertIn("monitoring_split_grafana_from_alb", self.tf)
+        self.assertIn("var.enable_public_alb", self.tf)
         self.assertNotIn("assign_public_ip", self.tf)

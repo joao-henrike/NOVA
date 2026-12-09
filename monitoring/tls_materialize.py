@@ -38,6 +38,7 @@ PROFILES = {
                 ("-----BEGIN X9.42 DH PARAMETERS-----", "-----END X9.42 DH PARAMETERS-----"),
             ), 0o444),
             ("NOVA_TLS_CLIENT_CA_PEM", "client-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_RDS_CA_PEM", "rds-ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_ZABBIX_SERVER_CA_PEM", "zabbix-server-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_ZABBIX_WEB_CLIENT_CERT_PEM", "zabbix-web-client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_ZABBIX_WEB_CLIENT_KEY_PEM", "zabbix-web-client.key", (
@@ -59,6 +60,7 @@ PROFILES = {
                 ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
             ), 0o400),
             ("NOVA_TLS_CLIENT_CA_PEM", "client-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_RDS_CA_PEM", "rds-ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
         ),
     },
     "grafana-zabbix-client": {
@@ -73,6 +75,7 @@ PROFILES = {
                 ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
                 ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
             ), 0o400),
+            ("NOVA_TLS_RDS_CA_PEM", "rds-ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
         ),
     },
     "collector-sender": {
@@ -108,9 +111,9 @@ PROFILES = {
         "owner_uid": 10001,
         "owner_gid": 10001,
         "files": (
-            ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
-            ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
-            ("NOVA_TLS_CLIENT_KEY_PEM", "client.key", (
+            ("NOVA_TLS_CA_PEM_GRAFANA_PROXY", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_CERT_PEM_GRAFANA_PROXY", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_KEY_PEM_GRAFANA_PROXY", "client.key", (
                 ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
                 ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
                 ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
@@ -122,9 +125,23 @@ PROFILES = {
         "owner_uid": 10001,
         "owner_gid": 10001,
         "files": (
-            ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
-            ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
-            ("NOVA_TLS_CLIENT_KEY_PEM", "client.key", (
+            ("NOVA_TLS_CA_PEM_ZABBIX_WEB", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_CERT_PEM_ZABBIX_WEB", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_KEY_PEM_ZABBIX_WEB", "client.key", (
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
+            ), 0o400),
+        ),
+    },
+    "collector-grafana-datasource-client": {
+        "directory": "/run/nova/tls/grafana-datasource-client",
+        "owner_uid": 10001,
+        "owner_gid": 10001,
+        "files": (
+            ("NOVA_TLS_CA_PEM_GRAFANA_DATASOURCE", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_CERT_PEM_GRAFANA_DATASOURCE", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_KEY_PEM_GRAFANA_DATASOURCE", "client.key", (
                 ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
                 ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
                 ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
@@ -222,15 +239,31 @@ def materialize(profile: str, env: dict, output_dir: str | Path | None = None) -
                 pass
 
 
+def materialize_profiles(profiles: str | tuple[str, ...] | list[str], env: dict,
+                          output_dirs: dict[str, str | Path] | None = None) -> dict[str, tuple[str, ...]]:
+    """Materialize a bounded set of profiles for one isolated ECS task."""
+    selected = [item.strip() for item in profiles.split(",")] if isinstance(profiles, str) else list(profiles)
+    if (not selected or any(not item for item in selected)
+            or len(selected) != len(set(selected))
+            or any(item not in PROFILES for item in selected)):
+        raise MaterializationError("NOVA_TLS_PROFILES contains an unsupported or duplicate profile")
+    result = {}
+    for profile in selected:
+        output_dir = None if output_dirs is None else output_dirs.get(profile)
+        result[profile] = materialize(profile, env, output_dir)
+    return result
+
+
 def main() -> int:
-    profile = os.environ.get("NOVA_TLS_PROFILE", "")
+    profiles = os.environ.get("NOVA_TLS_PROFILES", os.environ.get("NOVA_TLS_PROFILE", ""))
     try:
-        files = materialize(profile, os.environ)
+        result = materialize_profiles(profiles, os.environ)
     except MaterializationError as exc:
         print(f"MONITORING TLS MATERIALIZATION FAILED: {exc}", file=sys.stderr)
         return 1
-    # Report only profile and filenames. Never echo PEM values or secret content.
-    print(f"Materialized monitoring TLS profile {profile}: {', '.join(files)}")
+    # Report only profile names and filenames. Never echo PEM values or secret content.
+    summary = "; ".join(f"{profile}: {', '.join(files)}" for profile, files in result.items())
+    print(f"Materialized monitoring TLS profiles: {summary}")
     return 0
 
 

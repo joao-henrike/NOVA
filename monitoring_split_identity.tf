@@ -16,13 +16,16 @@ locals {
     "zabbix-server-tls",
     "zabbix-web-tls",
     "grafana-zabbix-client-tls",
+    "grafana-proxy-server-tls",
+    "collector-grafana-proxy-client-tls",
+    "collector-zabbix-web-client-tls",
     "collector-sender-tls",
   ])
   monitoring_split_secret_access = {
-    grafana       = ["grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls"]
+    grafana       = ["grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls", "grafana-proxy-server-tls"]
     zabbix-server = ["zabbix-db", "zabbix-server-tls"]
     zabbix-web    = ["zabbix-db", "zabbix-web-tls"]
-    collector     = ["grafana-admin", "zabbix-api", "collector-sender-tls"]
+    collector     = ["grafana-admin", "zabbix-api", "grafana-zabbix-client-tls", "collector-sender-tls", "collector-grafana-proxy-client-tls", "collector-zabbix-web-client-tls"]
     db-init       = ["grafana-db", "zabbix-db"]
   }
   monitoring_split_private_images = toset(["grafana", "zabbix-server", "zabbix-web"])

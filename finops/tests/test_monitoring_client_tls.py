@@ -42,6 +42,13 @@ class MonitoringClientTLSTests(unittest.TestCase):
         self.assertNotIn("CERT_NONE", bootstrap)
         self.assertNotIn("check_hostname = False", bootstrap)
 
+    def test_bootstrap_registers_mtls_contexts_before_first_api_call(self):
+        bootstrap = (ROOT / "monitoring/bootstrap.py").read_text()
+        run_body = bootstrap.split("def run():", 1)[1].split('if __name__ == "__main__"', 1)[0]
+        self.assertLess(run_body.index("register_https_client("), run_body.index("zabbix = Zabbix("))
+        self.assertLess(run_body.index("register_https_client("), run_body.index("retry(\"Grafana HTTP health\""))
+        self.assertIn('for component in ("ZABBIX_WEB", "GRAFANA_PROXY")', run_body)
+
     def test_ca_published_only_after_verified_init(self):
         tf = (ROOT / "monitoring.tf").read_text()
         self.assertLess(tf.index("RDS CA integrity check failed"), tf.index('cp "$PGSSLROOTCERT"'))

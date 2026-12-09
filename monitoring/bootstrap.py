@@ -468,6 +468,16 @@ def run():
     zabbix_url = os.environ["ZABBIX_URL"]
     grafana_zabbix_url = os.getenv("GRAFANA_ZABBIX_URL", zabbix_url)
     grafana_zabbix_tls = grafana_zabbix_tls_config(os.environ)
+    if os.getenv("NOVA_SPLIT_MTLS_ENABLED", "false").lower() == "true":
+        # bootstrap.py runs as a separate process before collector.py; register
+        # the API client contexts here as well as in the later collector loop.
+        for component in ("ZABBIX_WEB", "GRAFANA_PROXY"):
+            register_https_client(
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_HOST"],
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_CA_FILE"],
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_CERT_FILE"],
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_KEY_FILE"],
+            )
     region = os.getenv("AWS_REGION", "us-east-1")
     cloudwatch = os.getenv("MONITOR_CLOUDWATCH", "false").lower() == "true"
 

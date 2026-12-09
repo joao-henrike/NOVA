@@ -11,16 +11,17 @@ locals {
   monitoring_split_registries = toset(["grafana", "zabbix-web", "zabbix-server", "collector"])
   monitoring_split_db_clients = toset(["grafana", "zabbix-web", "zabbix-server", "db-init"])
 
-  # 8443 is reserved for future authenticated private API listeners.
-  # No plaintext API routes are opened between independent ECS tasks.
+  # API traffic between tasks uses mTLS on 8443/10051. The only plaintext
+  # health probes are Zabbix Server -> Web:8080 and Server -> Grafana:3000,
+  # both restricted to the Zabbix Server security group.
   monitoring_split_edges = {
     collector_grafana = { source = "collector", target = "grafana", port = 8443 }
     collector_web     = { source = "collector", target = "zabbix-web", port = 8443 }
     grafana_web       = { source = "grafana", target = "zabbix-web", port = 8443 }
     collector_server  = { source = "collector", target = "zabbix-server", port = 10051 }
     web_server        = { source = "zabbix-web", target = "zabbix-server", port = 10051 }
-    server_web        = { source = "zabbix-server", target = "zabbix-web", port = 8443 }
-    server_grafana    = { source = "zabbix-server", target = "grafana", port = 8443 }
+    server_web_health = { source = "zabbix-server", target = "zabbix-web", port = 8080 }
+    server_grafana_health = { source = "zabbix-server", target = "grafana", port = 3000 }
   }
 }
 
@@ -136,6 +137,17 @@ resource "aws_vpc_security_group_egress_rule" "monitoring_split_https" {
   to_port           = 443
   ip_protocol       = "tcp"
   description       = "HTTPS for image pulls, logs, secrets and required AWS API access"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "monitoring_split_grafana_from_alb" {
+  count = var.monitoring_split_network_candidate && var.enable_public_alb ? 1 : 0
+
+  security_group_id            = aws_security_group.monitoring_split["grafana"].id
+  referenced_security_group_id = aws_security_group.alb.id
+  from_port                    = var.grafana_container_port
+  to_port                      = var.grafana_container_port
+  ip_protocol                  = "tcp"
+  description                  = "Public ALB to split Grafana HTTP listener; Collector uses private mTLS proxy port 8443"
 }
 
 output "monitoring_split_security_group_ids" {

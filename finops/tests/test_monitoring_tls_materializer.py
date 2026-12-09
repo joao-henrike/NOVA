@@ -48,6 +48,7 @@ class MonitoringTlsMaterializerTests(unittest.TestCase):
             "collector-sender": (10001, 10001),
             "collector-grafana-proxy-client": (10001, 10001),
             "collector-zabbix-web-client": (10001, 10001),
+            "collector-grafana-datasource-client": (10001, 10001),
         }
         for profile, owner in expected.items():
             with self.subTest(profile=profile):
@@ -60,7 +61,7 @@ class MonitoringTlsMaterializerTests(unittest.TestCase):
         files = {item[1] for item in tls.PROFILES["zabbix-web"]["files"]}
         self.assertTrue({
             "ssl.crt", "ssl.key", "dhparam.pem", "client-ca.crt",
-            "zabbix-server-ca.crt", "zabbix-web-client.crt", "zabbix-web-client.key",
+            "zabbix-server-ca.crt", "zabbix-web-client.crt", "zabbix-web-client.key", "rds-ca.pem",
         }.issubset(files))
 
     def test_private_keys_are_owner_only_and_public_certificates_are_readable(self):
@@ -88,6 +89,25 @@ class MonitoringTlsMaterializerTests(unittest.TestCase):
             with self.assertRaisesRegex(tls.MaterializationError, "PEM"):
                 tls.materialize("zabbix-web", env, output)
             self.assertEqual(list(output.iterdir()), [])
+
+    def test_multiple_profiles_materialize_as_one_task_scoped_operation(self):
+        profiles = ["grafana-zabbix-client", "collector-grafana-proxy-client", "collector-grafana-datasource-client"]
+        env = {**values_for(profiles[0]), **values_for(profiles[1]), **values_for(profiles[2])}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output_dirs = {
+                profile: str(root / profile) for profile in profiles
+            }
+            result = tls.materialize_profiles(profiles, env, output_dirs)
+            self.assertEqual(set(result), set(profiles))
+            self.assertEqual((root / profiles[0] / "client.key").stat().st_mode & 0o777, 0o400)
+            self.assertEqual((root / profiles[1] / "client.key").stat().st_mode & 0o777, 0o400)
+
+    def test_multiple_profiles_reject_duplicates_and_unknown_profiles(self):
+        with self.assertRaisesRegex(tls.MaterializationError, "unsupported or duplicate"):
+            tls.materialize_profiles("zabbix-server,zabbix-server", {})
+        with self.assertRaisesRegex(tls.MaterializationError, "unsupported or duplicate"):
+            tls.materialize_profiles("zabbix-server,../../tmp/escape", {})
 
     def test_profile_is_allowlisted_and_destination_is_not_user_controlled(self):
         with self.assertRaisesRegex(tls.MaterializationError, "not a supported"):

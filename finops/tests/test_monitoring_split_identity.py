@@ -22,8 +22,9 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
         expression = self.tf.split("monitoring_split_secret_keys = toset(", 1)[1].split(")", 1)[0]
         keys = set(re.findall(r'"([^"]+)"', expression))
         self.assertTrue({
-            "zabbix-server-tls", "zabbix-web-tls",
-            "grafana-zabbix-client-tls", "collector-sender-tls",
+            "zabbix-server-tls", "zabbix-web-tls", "grafana-zabbix-client-tls",
+            "grafana-proxy-server-tls", "collector-grafana-proxy-client-tls",
+            "collector-zabbix-web-client-tls", "collector-sender-tls",
         }.issubset(keys))
         self.assertEqual(len(keys), 9)
         self.assertNotIn('resource "aws_secretsmanager_secret_version"', self.tf)
@@ -33,10 +34,10 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
         actual = {key: set(re.findall(r'"([^"]+)"', value))
                   for key, value in re.findall(r'([\w-]+)\s*=\s*\[(.*?)\]', block)}
         self.assertEqual(actual, {
-            "grafana": {"grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls"},
+            "grafana": {"grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls", "grafana-proxy-server-tls"},
             "zabbix-server": {"zabbix-db", "zabbix-server-tls"},
             "zabbix-web": {"zabbix-db", "zabbix-web-tls"},
-            "collector": {"grafana-admin", "zabbix-api", "collector-sender-tls"},
+            "collector": {"grafana-admin", "zabbix-api", "grafana-zabbix-client-tls", "collector-sender-tls", "collector-grafana-proxy-client-tls", "collector-zabbix-web-client-tls"},
             "db-init": {"grafana-db", "zabbix-db"},
         })
         self.assertIn('each.key == "db-init" ? [aws_db_instance.monitoring.master_user_secret[0].secret_arn]', self.tf)

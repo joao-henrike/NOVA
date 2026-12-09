@@ -1,0 +1,68 @@
+# NOVA split monitoring — task-definition candidate
+
+## Escopo e ativação
+
+O arquivo monitoring_split_tasks.tf define quatro famílias Fargate isoladas: Zabbix Server, Zabbix Web, Grafana (com um sidecar Nginx de reverse proxy mTLS) e Collector. O registro é controlado pela variável monitoring_split_task_definitions_candidate, cujo padrão é false.
+
+O registro cria somente revisões de task definition. Ele não cria serviços ECS, não inicia tasks, não invoca RunTask, não registra instâncias no Cloud Map, não anexa target groups do ALB, não inicializa PostgreSQL e não altera a task/service combinado existente. O inicializador fresh do banco dividido também continua sendo apenas uma task definition separada; não deve ser lançado automaticamente.
+
+A flag exige sandbox dev revisado e distinto, namespace Cloud Map privado e candidatos de rede, identidades separadas, imagens wrapper imutáveis, task definition independente do DB init, CA RDS e DNs exatos para os certificados. O candidato ainda não está aprovado para apply, cutover ou produção.
+
+## Limites por task
+
+| Task family | Containers da aplicação | Perfis materializados | Intenção de acesso a secrets |
+|---|---|---|---|
+| zabbix-server | Zabbix Server | zabbix-server | Certificado/chave privada do servidor, CA de clientes e credencial própria do banco Zabbix |
+| zabbix-web | Zabbix Web/Nginx | zabbix-web | Certificado/chave do Nginx, CA de confiança dos clientes, CA do Zabbix Server, identidade cliente do frontend e credencial do banco Zabbix |
+| grafana | Grafana + proxy Nginx mTLS | grafana-zabbix-client, grafana-proxy-server | Admin/db/encryption do Grafana, identidade cliente Grafana→Zabbix e identidade do servidor proxy |
+| collector | Collector | collector-sender, collector-grafana-proxy-client, collector-zabbix-web-client, collector-grafana-datasource-client | Identidades cliente do Collector para sender/APIs, senha admin do Grafana e senha API do Zabbix; nenhuma chave privada de servidor |
+
+Cada task tem execution role e task role ECS próprios. O Collector precisa de uma cópia da identidade cliente datasource do Grafana porque a rotina atual de inicialização configura o datasource pelo endpoint API do Grafana. Ele envia essa chave/certificado como material seguro de datasource ao Grafana. Uma task bootstrap one-shot separada poderá remover essa autorização adicional no futuro. O Collector não recebe as chaves privadas de servidor do Zabbix Server, Zabbix Web ou proxy Grafana.
+
+Cada task executa um sidecar curto de materialização. Ele grava apenas os perfis permitidos para aquela task em volumes locais da própria task. Chaves privadas ficam em modo 0400; certificados e CAs em 0444; diretórios de perfil em 0700 e pertencentes ao UID/GID consumidor. Os containers de aplicação montam os diretórios TLS em modo read-only. O init container também prepara a propriedade dos volumes temporários/de dados antes do start do serviço.
+
+O Collector usa uma imagem AWS Lambda Python 3.12 fixada por digest para disponibilizar boto3 sem pip install no startup. O ECS substitui o entrypoint da imagem Lambda para executar os scripts Python como um container comum de longa duração. O digest exato ainda precisa ser revisado e testado em Fargate. A documentação AWS descreve a imagem base Python e os SDKs incluídos no runtime: https://docs.aws.amazon.com/lambda/latest/dg/python-image.html. O digest torna a versão do SDK incluída reproduzível.
+
+## Caminhos privados de rede
+
+- Collector → proxy mTLS Grafana: TCP 8443.
+- Collector → API Zabbix Web: TCP 8443 com certificado cliente.
+- Datasource Grafana → API Zabbix Web: TCP 8443 com certificado cliente próprio.
+- Collector → trapper Zabbix: TCP 10051 com certificado cliente.
+- Frontend Zabbix Web → Zabbix Server: TCP 10051 com sua identidade cliente.
+- Somente health checks do Zabbix Server: HTTP TCP 8080 para Zabbix Web e HTTP TCP 3000 para Grafana. Essas duas rotas só aceitam o security group do Zabbix Server; não expõem nenhuma dessas portas ao Collector nem ao ALB. O ALB público, quando habilitado, alcança apenas o listener HTTP do Grafana na porta configurada.
+
+O próprio listener HTTP do Grafana OSS não é configurado para aceitar mTLS de entrada. O sidecar Nginx termina mTLS na porta 8443 e encaminha somente para o listener loopback do Grafana. O Collector usa esse proxy para a API Grafana; o ALB público, se habilitado, envia o tráfego de navegador ao listener HTTP normal do Grafana.
+
+## Esquema requerido dos secrets do Secrets Manager
+
+Estes são os seletores exatos de campos JSON consumidos pelas task definitions. Eles documentam nomes de campos, não valores de secrets. Nenhum valor é criado por este candidato.
+
+| Secret slot | Payload |
+|---|---|
+| grafana-admin | Objeto JSON com password |
+| grafana-db | String secreta bruta (senha própria do banco Grafana) |
+| grafana-encryption | String secreta bruta (chave de criptografia dos dados Grafana) |
+| zabbix-db | String secreta bruta (senha própria do banco Zabbix) |
+| zabbix-api | String secreta bruta (senha API própria do Zabbix) |
+| zabbix-server-tls | Objeto JSON com server_certificate_pem, server_private_key_pem, client_ca_pem |
+| zabbix-web-tls | Objeto JSON com nginx_certificate_pem, nginx_private_key_pem, dh_parameters_pem, web_client_ca_pem, zabbix_server_ca_pem, zabbix_web_client_certificate_pem, zabbix_web_client_private_key_pem |
+| grafana-zabbix-client-tls | Objeto JSON com ca_pem, client_certificate_pem, client_private_key_pem |
+| collector-sender-tls | Objeto JSON com ca_pem, client_certificate_pem, client_private_key_pem |
+| grafana-proxy-server-tls | Objeto JSON com server_certificate_pem, server_private_key_pem, client_ca_pem |
+| collector-grafana-proxy-client-tls | Objeto JSON com ca_pem, client_certificate_pem, client_private_key_pem |
+| collector-zabbix-web-client-tls | Objeto JSON com ca_pem, client_certificate_pem, client_private_key_pem |
+
+A CA do RDS não é segredo. Ela é fornecida separadamente por rds_ca_bundle_pem, validada contra rds_ca_bundle_sha256 e materializada como rds-ca.pem para os clientes PostgreSQL com verify-full.
+
+## Aceitação ainda necessária antes do cutover
+
+1. Revisar um Terraform plan exato em sandbox dev dedicada; confirmar que cada JSON de task definition fica abaixo do limite ECS de 64 KiB.
+2. Popular os esquemas exatos de secret por processo controlado fora do Terraform; testar recuperação de secrets e acesso IAM positivo/negativo por execution role.
+3. Validar cadeia de certificados, SAN/hostname, expiração, issuer/subject DN e correspondência entre certificado e chave privada usando as imagens imutáveis exatas.
+4. Executar handshakes mTLS reais positivos e negativos em cada caminho, incluindo CA não confiável, hostname errado, certificado cliente errado e ausência de certificado cliente.
+5. Confirmar a criação do schema Zabbix/Grafana em banco fresh e o comportamento de clients DB; nenhuma migração de banco existente está incluída.
+6. Confirmar root URL do Grafana com ALB HTTP/HTTPS, todos os health checks, acknowledgements do sender Zabbix, requisições do datasource Grafana e atualização dos samples.
+7. Obter autorização explícita separada para RunTask do DB init fresh, registro de serviços e cutover de writer único. Preservar revisão da task/service existente e sequência de rollback.
+
+Este candidato não popula secrets, não cria certificados, não registra serviços, não executa tasks, não aplica Terraform e não faz cutover.
