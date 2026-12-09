@@ -42,3 +42,5 @@
 144b7c7e648dd3805d61fe49a8193a9f8292b8b4:monitoring/grafana/collector-contract.json:generic-api-key:1595
 144b7c7e648dd3805d61fe49a8193a9f8292b8b4:monitoring/grafana/collector-contract.json:generic-api-key:1617
 144b7c7e648dd3805d61fe49a8193a9f8292b8b4:monitoring/grafana/collector-contract.json:generic-api-key:1661
+# Reviewed false positive: HCL variable comparison, not a credential value.
+835832ecf7cc69980b1635a9f5d4860e30bffe69:monitoring.tf:hashicorp-tf-password:230
