@@ -4,7 +4,7 @@
 resource "aws_sns_topic" "frontend_alerts" {
   name              = "${local.name}-frontend-alerts"
   kms_master_key_id = aws_kms_key.monitoring_task_events.arn
-  tags = merge(local.global_tags, { Component = "frontend-alerting" })
+  tags              = merge(local.global_tags, { Component = "frontend-alerting" })
 }
 
 resource "aws_sns_topic_policy" "frontend_alerts" {
