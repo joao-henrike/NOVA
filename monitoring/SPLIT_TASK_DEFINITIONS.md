@@ -23,6 +23,14 @@ Cada task executa um sidecar curto de materialização. Ele grava apenas os perf
 
 O Collector usa uma imagem AWS Lambda Python 3.12 fixada por digest para disponibilizar boto3 sem pip install no startup. O ECS substitui o entrypoint da imagem Lambda para executar os scripts Python como um container comum de longa duração. O digest exato ainda precisa ser revisado e testado em Fargate. A documentação AWS descreve a imagem base Python e os SDKs incluídos no runtime: https://docs.aws.amazon.com/lambda/latest/dg/python-image.html. O digest torna a versão do SDK incluída reproduzível.
 
+## Digests obrigatórios para registrar as tasks split
+
+O gate Terraform de registro split exige referências imutáveis no formato `imagem@sha256:<64 hex>` para **Zabbix Server**, **Zabbix Web** e **Grafana**, além dos digests já exigidos para o runtime Python, Nginx e PostgreSQL 16 do inicializador fresh. Tags de versão como `alpine-7.4.15` e `13.2.3` não satisfazem esse gate.
+
+Os valores de `config/dev.tfvars` continuam usando tags de versão intencionalmente, pois pertencem ao serviço combinado atual. Não copie esses valores para a ativação split. Obtenha os digests das imagens exatas a partir dos registros upstream, confirme arquitetura/plataforma suportada pelo Fargate, valide os artefatos e forneça os overrides somente no workspace privado do sandbox. Não grave credenciais nem bundles PEM em tfvars versionado.
+
+A validação offline `test_all_split_application_images_require_immutable_digests` protege essa separação: preserva as tags do serviço combinado e exige digests apenas quando o candidato de task definitions split é habilitado. A precondição não publica imagens, não aplica Terraform e não homologa o runtime.
+
 ## Contrato das imagens oficiais Zabbix 7.4
 
 As variáveis TLS foram conferidas contra os arquivos de ambiente oficiais da branch 7.4 do projeto `zabbix/zabbix-docker`:
