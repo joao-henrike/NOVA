@@ -66,6 +66,15 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
         self.assertIn('http://zabbix-web.${local.monitoring_split_namespace}:8080/', collector)
         self.assertIn('http://grafana.${local.monitoring_split_namespace}:${var.grafana_container_port}', collector)
 
+    def test_privileged_materializer_and_application_uids_are_explicit(self):
+        self.assertEqual(len(re.findall(r'user\s*=\s*"0:0"', self.tf)), 4)
+        server = self.tf.split('zabbix-server = {', 1)[1].split('zabbix-web = {', 1)[0]
+        web = self.tf.split('zabbix-web = {', 1)[1].split('grafana = {', 1)[0]
+        grafana = self.tf.split('grafana = {', 1)[1].split('collector = {', 1)[0]
+        self.assertRegex(server, r'name\s+= "zabbix-server"[\s\S]*?user\s+= "1997:1995"')
+        self.assertRegex(web, r'name\s+= "zabbix-web"[\s\S]*?user\s+= "1997:1995"')
+        self.assertRegex(grafana, r'name\s+= "grafana"[\s\S]*?user\s+= "472:0"')
+
     def test_materializers_prepare_data_and_tmp_volume_ownership(self):
         server = self.tf.split('zabbix-server = {', 1)[1].split('zabbix-web = {', 1)[0]
         web = self.tf.split('zabbix-web = {', 1)[1].split('grafana = {', 1)[0]

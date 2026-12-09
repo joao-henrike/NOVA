@@ -89,3 +89,8 @@ O candidato exige três pares independentes de issuer/subject. Não reutilize o 
 | `monitoring_split_zabbix_server_cert_issuer`, `monitoring_split_zabbix_server_cert_subject` | Certificado servidor do Zabbix Server | Frontend Zabbix Web, ao validar o peer |
 
 Os seis valores são independentes, validados como ASCII imprimível e limitados a 1.024 caracteres; todos são obrigatórios para registrar as task definitions. A cadeia CA/SAN/hostname e a correspondência entre certificado e chave ainda precisam ser validadas com os materiais reais antes de qualquer execução.
+
+
+## UID/GID e escopo privilegiado dos init containers
+
+Os quatro containers efêmeros `tls-materializer` declaram explicitamente `user = 0:0`, pois precisam criar os arquivos e ajustar a propriedade dos volumes Fargate. Cada sidecar recebe somente os secret slots do respectivo componente e termina antes do container de aplicação iniciar. Os processos de aplicação usam identidades explícitas: Zabbix Server e Zabbix Web `1997:1995`, Grafana `472:0` e Collector `10001:10001`. O proxy Nginx mantém seu entrypoint master root e reduz os workers pelo usuário padrão da imagem. Não compartilhe volumes TLS entre tasks.

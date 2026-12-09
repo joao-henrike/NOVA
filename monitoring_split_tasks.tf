@@ -151,6 +151,7 @@ locals {
           essential              = false
           cpu                    = 0
           memory                 = 128
+          user                   = "0:0"
           readonlyRootFilesystem = true
           entryPoint             = ["/bin/sh", "-ec"]
           command                = ["python3.12 -c \"import base64,gzip,os; open('/tmp/tls_materialize.py','wb').write(gzip.decompress(base64.b64decode(os.environ['NOVA_TLS_MATERIALIZER_B64'])))\" && python3.12 /tmp/tls_materialize.py && chown -R 1997:1995 /var/lib/zabbix /tmp && chmod 0750 /var/lib/zabbix /tmp"]
@@ -185,6 +186,7 @@ locals {
           essential              = true
           cpu                    = 512
           memory                 = 896
+          user                   = "1997:1995"
           readonlyRootFilesystem = true
           mountPoints = [
             { sourceVolume = "zabbix-etc", containerPath = "/etc/zabbix", readOnly = false },
@@ -241,6 +243,7 @@ locals {
           essential              = false
           cpu                    = 0
           memory                 = 128
+          user                   = "0:0"
           readonlyRootFilesystem = true
           entryPoint             = ["/bin/sh", "-ec"]
           command                = ["python3.12 -c \"import base64,gzip,os; open('/tmp/tls_materialize.py','wb').write(gzip.decompress(base64.b64decode(os.environ['NOVA_TLS_MATERIALIZER_B64'])))\" && python3.12 /tmp/tls_materialize.py && chown -R 1997:1995 /var/lib/nginx /var/lib/php/session /tmp && chmod 0750 /var/lib/nginx /var/lib/php/session /tmp"]
@@ -279,6 +282,7 @@ locals {
           essential              = true
           cpu                    = 512
           memory                 = 896
+          user                   = "1997:1995"
           readonlyRootFilesystem = true
           mountPoints = [
             { sourceVolume = "zabbix-etc", containerPath = "/etc/zabbix", readOnly = false },
@@ -345,6 +349,7 @@ locals {
           essential              = false
           cpu                    = 0
           memory                 = 128
+          user                   = "0:0"
           readonlyRootFilesystem = true
           entryPoint             = ["/bin/sh", "-ec"]
           command                = ["python3.12 -c \"import base64,gzip,os; open('/tmp/tls_materialize.py','wb').write(gzip.decompress(base64.b64decode(os.environ['NOVA_TLS_MATERIALIZER_B64'])))\" && python3.12 /tmp/tls_materialize.py && chown -R 472:0 /var/lib/grafana /tmp && chmod 0750 /var/lib/grafana /tmp"]
@@ -382,6 +387,7 @@ locals {
           essential              = true
           cpu                    = 384
           memory                 = 1408
+          user                   = "472:0"
           readonlyRootFilesystem = true
           mountPoints = [
             { sourceVolume = "grafana-zabbix-tls", containerPath = "/run/nova/tls/grafana-zabbix", readOnly = true },
@@ -487,6 +493,7 @@ locals {
           essential              = false
           cpu                    = 0
           memory                 = 128
+          user                   = "0:0"
           readonlyRootFilesystem = true
           entryPoint             = ["/bin/sh", "-ec"]
           command                = ["python3.12 -c \"import base64,gzip,os; open('/tmp/tls_materialize.py','wb').write(gzip.decompress(base64.b64decode(os.environ['NOVA_TLS_MATERIALIZER_B64'])))\" && python3.12 /tmp/tls_materialize.py && chown -R 10001:10001 /tmp && chmod 0700 /tmp"]
