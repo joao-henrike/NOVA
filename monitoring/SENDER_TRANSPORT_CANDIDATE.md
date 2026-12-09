@@ -29,3 +29,18 @@ This is a client-side provisioning capability, not a completed server configurat
 The read-only wrapper candidate overrides only the upstream Nginx `server-ssl.conf` include. It preserves the official Zabbix 7.4 certificate/key/DH-parameter paths, TLS 1.2/1.3 versions, cipher suite and HSTS header, then adds `ssl_client_certificate /etc/ssl/nginx/client-ca.crt`, `ssl_verify_client on` and `ssl_verify_depth 2`. Thus a TLS listener enabled on port 8443 requires an authorized client certificate; the stock HTTP listener on port 8080 is unchanged and must remain private.
 
 The wrapper image declares `/etc/ssl/nginx` as a volume. The image-publisher's temporary Docker context includes only the Dockerfile and this reviewed non-secret Nginx include; it does not copy `.deploy`, certificates or keys. The future ECS task must mount `ssl.crt`, `ssl.key`, `dhparam.pem` and `client-ca.crt` into that path with the correct ownership and private-key permissions. No certificate files, secret versions or task mounts are created by this candidate. The existing wrapper publication flow still requires explicit image/repository review and sandbox approval. Live client-certificate handshake tests, security-group wiring and split service cutover remain pending.
+
+## TLS secret-to-file materializer candidate
+
+`monitoring/tls_materialize.py` provides one fixed, allow-listed profile per future task. It reads values supplied as task-injected secret environment variables, validates PEM block boundaries and sizes, writes temporary files, then atomically replaces the fixed destination files. It never prints secret content. The output directory is mode `0700`, private keys are `0400`, and certificates/CA/DH parameters are `0444`. Symlinked output directories or destinations are rejected.
+
+The profile mappings are:
+
+| Secret slot | Profile | Environment fields | Fixed output |
+|---|---|---|---|
+| `zabbix-web-tls` | `zabbix-web` | `NOVA_TLS_SERVER_CERT_PEM`, `NOVA_TLS_SERVER_KEY_PEM`, `NOVA_TLS_DH_PARAMETERS_PEM`, `NOVA_TLS_CLIENT_CA_PEM` | `/etc/ssl/nginx/{ssl.crt,ssl.key,dhparam.pem,client-ca.crt}` |
+| `zabbix-server-tls` | `zabbix-server` | `NOVA_TLS_SERVER_CERT_PEM`, `NOVA_TLS_SERVER_KEY_PEM`, `NOVA_TLS_CLIENT_CA_PEM` | `/run/zabbix/tls/{server.crt,server.key,client-ca.crt}` |
+| `grafana-zabbix-client-tls` | `grafana-zabbix-client` | `NOVA_TLS_CA_PEM`, `NOVA_TLS_CLIENT_CERT_PEM`, `NOVA_TLS_CLIENT_KEY_PEM` | `/run/nova/tls/grafana-zabbix/{ca.pem,client.crt,client.key}` |
+| `collector-sender-tls` | `collector-sender` | `NOVA_TLS_CA_PEM`, `NOVA_TLS_CLIENT_CERT_PEM`, `NOVA_TLS_CLIENT_KEY_PEM` | `/run/nova/tls/collector/{ca.pem,client.crt,client.key}` |
+
+The future ECS execution role for each component must inject only its matching secret slot. Do not create one task-wide materializer with access to every private key. The script is not yet called by an ECS init container, the task definitions do not yet mount the Grafana/Collector output directories, and no Secrets Manager values or versions were created. PEM envelope checks are not certificate-chain, hostname, validity-period or certificate/private-key pair verification; exact image startup and real mTLS handshake tests remain required before any rollout.
