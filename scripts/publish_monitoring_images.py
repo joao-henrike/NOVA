@@ -137,10 +137,16 @@ def publish(a):
         temp=Path(temp)
         context=temp/"context"
         context.mkdir(mode=0o700)
-        # The Dockerfile needs no source context. Avoid sending .deploy or any
-        # other private files to Docker's build context.
+        # Send only the Dockerfile and its reviewed, non-secret Nginx mTLS
+        # include. Never send .deploy, certificate material or other repo files.
         dockerfile=context/"Dockerfile"
         dockerfile.write_bytes((ROOT/"monitoring/Dockerfile.readonly").read_bytes())
+        nginx_config = ROOT/"monitoring/nginx/zabbix-web-mtls-server-ssl.conf"
+        if not nginx_config.is_file() or nginx_config.is_symlink():
+            raise ValueError("Reviewed Zabbix Web TLS configuration is missing")
+        nginx_target = context/"monitoring/nginx/zabbix-web-mtls-server-ssl.conf"
+        nginx_target.parent.mkdir(mode=0o700, parents=True)
+        nginx_target.write_bytes(nginx_config.read_bytes())
         local={}
         for component in COMPONENTS:
             tag=repository(account,region,component)[1]+":"+a.commit
