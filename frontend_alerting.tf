@@ -2,7 +2,7 @@
 # The ALB metric detects zero healthy Nginx targets even while the application is down.
 resource "aws_sns_topic" "frontend_alerts" {
   name              = "${local.name}-frontend-alerts"
-  kms_master_key_id = "alias/aws/sns"
+  # Leave this operational alert topic unencrypted: CloudWatch alarms cannot publish to SNS topics encrypted with the AWS-managed SNS key.
   tags              = merge(local.global_tags, { Component = "frontend-alerting" })
 }
 
