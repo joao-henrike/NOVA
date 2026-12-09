@@ -55,6 +55,16 @@ Estes são os seletores exatos de campos JSON consumidos pelas task definitions.
 
 A CA do RDS não é segredo. Ela é fornecida separadamente por rds_ca_bundle_pem, validada contra rds_ca_bundle_sha256 e materializada como rds-ca.pem para os clientes PostgreSQL com verify-full.
 
+## Teste local de handshake mTLS
+
+O teste offline `finops/tests/test_monitoring_mtls_handshake.py` gera uma CA, um certificado servidor e certificados cliente efêmeros usando OpenSSL em diretório temporário. Ele chama diretamente `monitoring.bootstrap.register_https_client()` e cobre:
+- handshake mTLS válido com TLS 1.2 ou superior;
+- rejeição de cliente sem certificado e de certificado cliente assinado por CA não confiável;
+- rejeição de CA de servidor não confiável e hostname/SAN incorreto;
+- rejeição de certificado e chave privada que não formam um par.
+
+Os arquivos são apagados no cleanup do teste e nenhum PEM é versionado. Essa matriz verifica a semântica local da implementação Python/OpenSSL; ela **não** valida os certificados finais, seus SANs/DNs, o listener Nginx/Zabbix real, o DNS Cloud Map, security groups, Secrets Manager ou os handshakes entre tasks Fargate. Esses continuam sendo gates de integração em sandbox.
+
 ## Aceitação ainda necessária antes do cutover
 
 1. Revisar um Terraform plan exato em sandbox dev dedicada; confirmar que cada JSON de task definition fica abaixo do limite ECS de 64 KiB.
