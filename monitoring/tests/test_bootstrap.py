@@ -316,6 +316,10 @@ class MonitoringTests(unittest.TestCase):
         actions = []
         def fake_call(path, method="GET", data=None):
             actions.append((path, method, data))
+            if path == "/api/datasources/uid/nova-zabbix" and method == "GET":
+                return None
+            if path.startswith("/api/dashboards/uid/") and method == "GET":
+                return None
             return {"status": "ok"}
         grafana.call = fake_call
         tls = {
