@@ -23,10 +23,10 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
         actual = {key: set(re.findall(r'"([^"]+)"', value))
                   for key, value in re.findall(r'([\w-]+)\s*=\s*\[(.*?)\]', block)}
         self.assertEqual(actual, {
-            "grafana": {"grafana-admin", "grafana-db", "grafana-encryption"},
-            "zabbix-server": {"zabbix-db"},
-            "zabbix-web": {"zabbix-db"},
-            "collector": {"grafana-admin", "zabbix-api"},
+            "grafana": {"grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls"},
+            "zabbix-server": {"zabbix-db", "zabbix-server-tls"},
+            "zabbix-web": {"zabbix-db", "zabbix-web-tls"},
+            "collector": {"grafana-admin", "zabbix-api", "collector-sender-tls", "zabbix-server-tls"},
             "db-init": {"grafana-db", "zabbix-db"},
         })
         self.assertIn('each.key == "db-init" ? [aws_db_instance.monitoring.master_user_secret[0].secret_arn]', self.tf)
