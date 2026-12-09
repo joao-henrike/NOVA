@@ -631,6 +631,11 @@ resource "aws_ecs_task_definition" "monitoring_split" {
       )
       error_message = "Split task definitions require isolated identities, private network/discovery, seeded DB initializer prerequisites, immutable images, reviewed RDS CA and exact client certificate DNs."
     }
+
+    precondition {
+      condition     = length(jsonencode(local.monitoring_split_task_specs[each.key].containers)) <= 60000
+      error_message = "Split monitoring container definitions exceed the conservative 60,000-character ECS payload budget for this task family."
+    }
   }
 
   depends_on = [

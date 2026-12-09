@@ -28,6 +28,12 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
         for name in ['zabbix-server', 'zabbix-web', 'grafana', 'collector']:
             self.assertIn(name + ' = {', self.tf)
 
+    def test_isolated_terraform_workspace_stages_materializer_source(self):
+        script = (ROOT / "scripts/terraform-validate.sh").read_text()
+        self.assertIn('Path("monitoring/tls_materialize.py")', script)
+        self.assertIn('Path("monitoring/bootstrap.py")', script)
+        self.assertIn('Path("monitoring/collector.py")', script)
+
     def test_tls_materializer_runs_before_each_application_and_volumes_are_read_only(self):
         self.assertIn("python3.12 -c", self.tf)
         self.assertIn('condition = "SUCCESS"', self.tf)
@@ -35,6 +41,10 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
         self.assertIn("NOVA_TLS_PROFILES", self.tf)
         self.assertIn("grafana-proxy-server", self.tf)
         self.assertIn("collector-zabbix-web-client", self.tf)
+
+    def test_task_definition_payload_has_conservative_ecs_size_guard(self):
+        self.assertIn("length(jsonencode(local.monitoring_split_task_specs[each.key].containers)) <= 60000", self.tf)
+        self.assertIn("conservative 60,000-character ECS payload budget", self.tf)
 
     def test_zabbix_wrapper_volume_paths_are_all_registered(self):
         server = self.tf.split('zabbix-server = {', 1)[1].split('zabbix-web = {', 1)[0]
