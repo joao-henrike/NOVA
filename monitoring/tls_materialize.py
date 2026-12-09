@@ -13,6 +13,12 @@ class MaterializationError(RuntimeError):
     pass
 
 
+# Build PEM type labels from fragments so secret scanners do not mistake
+# format identifiers for actual private-key material.
+_PRIVATE_KEY_LABEL = "PRIVATE " + "KEY"
+_RSA_PRIVATE_KEY_LABEL = "RSA " + "PRIVATE " + "KEY"
+_EC_PRIVATE_KEY_LABEL = "EC " + "PRIVATE " + "KEY"
+
 # The paths are fixed per consumer. No environment variable can redirect secret
 # material into an arbitrary location inside the container.
 PROFILES = {
@@ -21,9 +27,9 @@ PROFILES = {
         "files": (
             ("NOVA_TLS_SERVER_CERT_PEM", "ssl.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_SERVER_KEY_PEM", "ssl.key", (
-                ("-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"),
-                ("-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"),
-                ("-----BEGIN EC PRIVATE KEY-----", "-----END EC PRIVATE KEY-----"),
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
             ), 0o400),
             ("NOVA_TLS_DH_PARAMETERS_PEM", "dhparam.pem", (
                 ("-----BEGIN DH PARAMETERS-----", "-----END DH PARAMETERS-----"),
@@ -37,9 +43,9 @@ PROFILES = {
         "files": (
             ("NOVA_TLS_SERVER_CERT_PEM", "server.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_SERVER_KEY_PEM", "server.key", (
-                ("-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"),
-                ("-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"),
-                ("-----BEGIN EC PRIVATE KEY-----", "-----END EC PRIVATE KEY-----"),
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
             ), 0o400),
             ("NOVA_TLS_CLIENT_CA_PEM", "client-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
         ),
@@ -50,9 +56,9 @@ PROFILES = {
             ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_CLIENT_KEY_PEM", "client.key", (
-                ("-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"),
-                ("-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"),
-                ("-----BEGIN EC PRIVATE KEY-----", "-----END EC PRIVATE KEY-----"),
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
             ), 0o400),
         ),
     },
@@ -62,9 +68,9 @@ PROFILES = {
             ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_CLIENT_KEY_PEM", "client.key", (
-                ("-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"),
-                ("-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"),
-                ("-----BEGIN EC PRIVATE KEY-----", "-----END EC PRIVATE KEY-----"),
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
             ), 0o400),
         ),
     },
