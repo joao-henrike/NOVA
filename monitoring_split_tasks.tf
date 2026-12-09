@@ -111,7 +111,7 @@ locals {
   monitoring_split_bootstrap_b64    = base64gzip(file("${path.module}/monitoring/bootstrap.py"))
   monitoring_split_collector_b64    = base64gzip(file("${path.module}/monitoring/collector.py"))
 
-  monitoring_split_task_specs = var.monitoring_split_task_definitions_candidate ? {
+  monitoring_split_task_specs = {
     zabbix-server = {
       cpu     = "512"
       memory  = "1024"
@@ -583,28 +583,28 @@ locals {
         }
       ]
     }
-  } : {}
+  }
 }
 
 resource "aws_ecs_task_definition" "monitoring_split" {
-  for_each = local.monitoring_split_task_specs
+  for_each = var.monitoring_split_task_definitions_candidate ? toset(["zabbix-server", "zabbix-web", "grafana", "collector"]) : toset([])
 
   family                   = "${local.name}-monitoring-split-${each.key}"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
-  cpu                      = each.value.cpu
-  memory                   = each.value.memory
+  cpu                      = local.monitoring_split_task_specs[each.key].cpu
+  memory                   = local.monitoring_split_task_specs[each.key].memory
   execution_role_arn       = aws_iam_role.monitoring_split_execution[each.key].arn
   task_role_arn            = aws_iam_role.monitoring_split_task[each.key].arn
 
   dynamic "volume" {
-    for_each = toset(each.value.volumes)
+    for_each = toset(local.monitoring_split_task_specs[each.key].volumes)
     content {
       name = volume.value
     }
   }
 
-  container_definitions = jsonencode(each.value.containers)
+  container_definitions = jsonencode(local.monitoring_split_task_specs[each.key].containers)
 
   lifecycle {
     precondition {

@@ -16,6 +16,8 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
         self.assertIn('variable "monitoring_split_task_definitions_candidate"', self.tf)
         self.assertIn("default     = false", self.tf)
         self.assertIn('resource "aws_ecs_task_definition" "monitoring_split"', self.tf)
+        self.assertIn("for_each = var.monitoring_split_task_definitions_candidate ? toset(", self.tf)
+        self.assertNotIn("monitoring_split_task_specs = var.monitoring_split_task_definitions_candidate ? {", self.tf)
         self.assertNotIn('resource "aws_ecs_service"', self.tf)
         self.assertNotIn("aws_ecs_run_task", self.tf)
         self.assertNotIn("run-task", self.tf.lower())
