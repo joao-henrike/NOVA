@@ -657,6 +657,9 @@ resource "aws_ecs_task_definition" "monitoring_split" {
         var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
         can(regex("^public.ecr.aws/lambda/python@sha256:[0-9a-f]{64}$", var.monitoring_split_python_image)) &&
         can(regex("^docker.io/library/nginx@sha256:[0-9a-f]{64}$", var.monitoring_split_nginx_image)) &&
+        can(regex("^zabbix/zabbix-server-pgsql@sha256:[0-9a-f]{64}$", var.zabbix_server_image)) &&
+        can(regex("^zabbix/zabbix-web-nginx-pgsql@sha256:[0-9a-f]{64}$", var.zabbix_web_image)) &&
+        can(regex("^grafana/grafana@sha256:[0-9a-f]{64}$", var.grafana_image)) &&
         length(var.rds_ca_bundle_pem) > 0 &&
         sha256(var.rds_ca_bundle_pem) == var.rds_ca_bundle_sha256 &&
         length(var.monitoring_split_collector_sender_issuer) > 0 &&
@@ -666,7 +669,7 @@ resource "aws_ecs_task_definition" "monitoring_split" {
         length(var.monitoring_split_zabbix_server_cert_issuer) > 0 &&
         length(var.monitoring_split_zabbix_server_cert_subject) > 0
       )
-      error_message = "Split task definitions require isolated identities, private network/discovery, seeded DB initializer prerequisites, immutable images, reviewed RDS CA and exact client certificate DNs."
+      error_message = "Split task definitions require isolated identities, private network/discovery, seeded DB initializer prerequisites, immutable utility and Zabbix/Grafana image digests, reviewed RDS CA and exact client certificate DNs."
     }
 
     precondition {
