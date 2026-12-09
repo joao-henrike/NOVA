@@ -10,6 +10,10 @@ class MonitoringSplitNetworkTests(unittest.TestCase):
     def setUp(self):
         self.tf = (ROOT / "monitoring_split_network.tf").read_text()
 
+    def test_cloud_map_omits_deprecated_custom_health_threshold(self):
+        self.assertNotIn("health_check_custom_config", self.tf)
+        self.assertNotIn("failure_threshold", self.tf)
+
     def test_private_candidate_gates(self):
         self.assertIn("default     = false", self.tf)
         self.assertIn("var.monitoring_private_discovery_candidate", self.tf)

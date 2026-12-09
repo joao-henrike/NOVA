@@ -66,3 +66,16 @@ A CA do RDS não é segredo. Ela é fornecida separadamente por rds_ca_bundle_pe
 7. Obter autorização explícita separada para RunTask do DB init fresh, registro de serviços e cutover de writer único. Preservar revisão da task/service existente e sequência de rollback.
 
 Este candidato não popula secrets, não cria certificados, não registra serviços, não executa tasks, não aplica Terraform e não faz cutover.
+
+
+## Distinguished names (DNs) por direção TLS
+
+O candidato exige três pares independentes de issuer/subject. Não reutilize o DN do certificado cliente do frontend como identidade do certificado servidor:
+
+| Variáveis Terraform | Certificado cujo DN é verificado | Componente que valida |
+|---|---|---|
+| `monitoring_split_collector_sender_issuer`, `monitoring_split_collector_sender_subject` | Certificado cliente do Collector sender | Host trapper do Zabbix Server |
+| `monitoring_split_zabbix_web_client_issuer`, `monitoring_split_zabbix_web_client_subject` | Certificado cliente do frontend Zabbix Web | Zabbix Server, na lista de certificados frontend permitidos |
+| `monitoring_split_zabbix_server_cert_issuer`, `monitoring_split_zabbix_server_cert_subject` | Certificado servidor do Zabbix Server | Frontend Zabbix Web, ao validar o peer |
+
+Os seis valores são independentes, validados como ASCII imprimível e limitados a 1.024 caracteres; todos são obrigatórios para registrar as task definitions. A cadeia CA/SAN/hostname e a correspondência entre certificado e chave ainda precisam ser validadas com os materiais reais antes de qualquer execução.

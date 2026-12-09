@@ -40,10 +40,6 @@ resource "aws_service_discovery_service" "monitoring_split" {
     }
   }
 
-  health_check_custom_config {
-    failure_threshold = 1
-  }
-
   lifecycle {
     precondition {
       condition     = var.monitoring_private_discovery_candidate

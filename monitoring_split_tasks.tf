@@ -80,6 +80,34 @@ variable "monitoring_split_zabbix_web_client_subject" {
   }
 }
 
+variable "monitoring_split_zabbix_server_cert_issuer" {
+  description = "Exact X.509 issuer DN of the Zabbix Server certificate validated by the Zabbix Web frontend."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.monitoring_split_zabbix_server_cert_issuer == "" || (
+      length(var.monitoring_split_zabbix_server_cert_issuer) <= 1024 &&
+      can(regex("^[ -~]+$", var.monitoring_split_zabbix_server_cert_issuer))
+    )
+    error_message = "monitoring_split_zabbix_server_cert_issuer must be an ASCII-printable X.509 DN of at most 1024 characters."
+  }
+}
+
+variable "monitoring_split_zabbix_server_cert_subject" {
+  description = "Exact X.509 subject DN of the Zabbix Server certificate validated by the Zabbix Web frontend."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.monitoring_split_zabbix_server_cert_subject == "" || (
+      length(var.monitoring_split_zabbix_server_cert_subject) <= 1024 &&
+      can(regex("^[ -~]+$", var.monitoring_split_zabbix_server_cert_subject))
+    )
+    error_message = "monitoring_split_zabbix_server_cert_subject must be an ASCII-printable X.509 DN of at most 1024 characters."
+  }
+}
+
 locals {
   monitoring_split_namespace = "monitoring.${local.name}.internal"
 
@@ -277,8 +305,8 @@ locals {
             { name = "ZBX_SERVER_TLS_CAFILE", value = "/etc/ssl/nginx/zabbix-server-ca.crt" },
             { name = "ZBX_SERVER_TLS_KEYFILE", value = "/etc/ssl/nginx/zabbix-web-client.key" },
             { name = "ZBX_SERVER_TLS_CERTFILE", value = "/etc/ssl/nginx/zabbix-web-client.crt" },
-            { name = "ZBX_SERVER_TLS_CERT_ISSUER", value = var.monitoring_split_zabbix_web_client_issuer },
-            { name = "ZBX_SERVER_TLS_CERT_SUBJECT", value = var.monitoring_split_zabbix_web_client_subject },
+            { name = "ZBX_SERVER_TLS_CERT_ISSUER", value = var.monitoring_split_zabbix_server_cert_issuer },
+            { name = "ZBX_SERVER_TLS_CERT_SUBJECT", value = var.monitoring_split_zabbix_server_cert_subject },
             { name = "ZBX_DB_ENCRYPTION", value = "true" },
             { name = "ZBX_DB_VERIFY_HOST", value = "true" },
             { name = "ZBX_DB_CA_FILE", value = "/etc/ssl/nginx/rds-ca.pem" }
@@ -627,7 +655,9 @@ resource "aws_ecs_task_definition" "monitoring_split" {
         length(var.monitoring_split_collector_sender_issuer) > 0 &&
         length(var.monitoring_split_collector_sender_subject) > 0 &&
         length(var.monitoring_split_zabbix_web_client_issuer) > 0 &&
-        length(var.monitoring_split_zabbix_web_client_subject) > 0
+        length(var.monitoring_split_zabbix_web_client_subject) > 0 &&
+        length(var.monitoring_split_zabbix_server_cert_issuer) > 0 &&
+        length(var.monitoring_split_zabbix_server_cert_subject) > 0
       )
       error_message = "Split task definitions require isolated identities, private network/discovery, seeded DB initializer prerequisites, immutable images, reviewed RDS CA and exact client certificate DNs."
     }
