@@ -44,6 +44,7 @@
 144b7c7e648dd3805d61fe49a8193a9f8292b8b4:monitoring/grafana/collector-contract.json:generic-api-key:1661
 # Reviewed false positive: HCL variable comparison, not a credential value.
 835832ecf7cc69980b1635a9f5d4860e30bffe69:monitoring.tf:hashicorp-tf-password:230
+9a24c5287a9ed50a0a1e4117fc21bac686da4fc4:monitoring.tf:hashicorp-tf-password:230
 # Reviewed false positives: source-code PEM boundary labels, not private-key values.
 35aa6eb36db766c51056f9935dc843603fcaebe3:monitoring/tls_materialize.py:private-key:24
 35aa6eb36db766c51056f9935dc843603fcaebe3:monitoring/tls_materialize.py:private-key:26
