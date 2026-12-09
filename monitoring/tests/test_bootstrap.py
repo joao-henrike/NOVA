@@ -314,13 +314,24 @@ class MonitoringTests(unittest.TestCase):
     def test_grafana_configure_persists_mtls_in_secure_json_data(self):
         grafana = bootstrap.Grafana("http://grafana:3000", "admin-password")
         actions = []
+        datasources = set()
+        dashboards = set()
+
         def fake_call(path, method="GET", data=None):
             actions.append((path, method, data))
             if path == "/api/datasources/uid/nova-zabbix" and method == "GET":
-                return None
+                return {"uid": "nova-zabbix"} if "nova-zabbix" in datasources else None
+            if path == "/api/datasources" and method == "POST":
+                datasources.add(data["uid"])
+                return {"datasource": {"uid": data["uid"]}}
             if path.startswith("/api/dashboards/uid/") and method == "GET":
-                return None
+                uid = path.rsplit("/", 1)[-1]
+                return {"dashboard": {"uid": uid}} if uid in dashboards else None
+            if path == "/api/dashboards/db" and method == "POST":
+                dashboards.add(data["dashboard"]["uid"])
+                return {"status": "success", "uid": data["dashboard"]["uid"]}
             return {"status": "ok"}
+
         grafana.call = fake_call
         tls = {
             "tlsCACert": "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----",
