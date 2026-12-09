@@ -95,7 +95,7 @@ class CollectorTests(unittest.TestCase):
         })
         for key, value in (("NOVA_ZABBIX_SENDER_ISSUER", ""),
                            ("NOVA_ZABBIX_SENDER_SUBJECT", ""),
-                           ("NOVA_ZABBIX_SENDER_SUBJECT", "bad\\nsubject")):
+                           ("NOVA_ZABBIX_SENDER_SUBJECT", "bad\nsubject")):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 collector.sender_identity({**remote, key: value})
 
