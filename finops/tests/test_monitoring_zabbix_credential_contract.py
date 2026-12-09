@@ -28,7 +28,7 @@ class ZabbixCredentialLifecycleTests(unittest.TestCase):
         self.assertIn('name      = "ZABBIX_LEGACY_PASSWORD"', monitoring)
         self.assertIn('name      = "ZABBIX_PASSWORD"', monitoring)
         self.assertIn('name = "ZABBIX_PASSWORD_MODE"', monitoring)
-        self.assertIn('condition = var.zabbix_api_password_mode != "disabled"', monitoring)
+        self.assertIn('condition     = var.zabbix_api_password_mode != "disabled"', monitoring)
         self.assertIn("prevent_destroy = true", monitoring)
         self.assertIn("ignore_changes  = [input]", monitoring)
 
