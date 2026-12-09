@@ -112,6 +112,51 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
         self.assertIn("var.monitoring_split_zabbix_server_cert_subject", web)
         self.assertEqual(self.tf.count("must be an ASCII-printable X.509 DN"), 6)
 
+    def test_zabbix_74_official_container_tls_environment_contract(self):
+        server = self.tf.split('zabbix-server = {', 1)[1].split('zabbix-web = {', 1)[0]
+        web = self.tf.split('zabbix-web = {', 1)[1].split('grafana = {', 1)[0]
+        server_env = [
+            'ZBX_TLSLISTEN',
+            'ZBX_TLSCAFILE',
+            'ZBX_TLSCERTFILE',
+            'ZBX_TLSKEYFILE',
+            'ZBX_TLS_FRONTENDACCEPT',
+            'ZBX_TLSFRONTENDCERTISSUER',
+            'ZBX_TLSFRONTENDCERTSUBJECT',
+            'ZBX_DBTLSCONNECT',
+            'ZBX_DBTLSCAFILE',
+        ]
+        frontend_env = [
+            'ZBX_SERVER_TLS_ACTIVE',
+            'ZBX_SERVER_TLS_CAFILE',
+            'ZBX_SERVER_TLS_KEYFILE',
+            'ZBX_SERVER_TLS_CERTFILE',
+            'ZBX_SERVER_TLS_CERT_ISSUER',
+            'ZBX_SERVER_TLS_CERT_SUBJECT',
+            'ZBX_DB_ENCRYPTION',
+            'ZBX_DB_VERIFY_HOST',
+            'ZBX_DB_CA_FILE',
+        ]
+        for name in server_env:
+            with self.subTest(component="zabbix-server", variable=name):
+                self.assertIn('name = "' + name + '"', server)
+        for name in frontend_env:
+            with self.subTest(component="zabbix-web", variable=name):
+                self.assertIn('name = "' + name + '"', web)
+        self.assertNotIn("ZBX_TLS_FRONTEND_ACCEPT", server)
+        self.assertNotIn("ZBX_SERVER_TLS_CA_FILE", web)
+
+    def test_zabbix_web_https_wrapper_replaces_the_upstream_include(self):
+        dockerfile = (ROOT / "monitoring/Dockerfile.readonly").read_text()
+        wrapper = (ROOT / "monitoring/nginx/zabbix-web-mtls-server-ssl.conf").read_text()
+        self.assertIn(
+            "COPY monitoring/nginx/zabbix-web-mtls-server-ssl.conf /etc/nginx/includes/server-ssl.conf",
+            dockerfile,
+        )
+        self.assertIn("ssl_client_certificate /etc/ssl/nginx/client-ca.crt;", wrapper)
+        self.assertIn("ssl_verify_client on;", wrapper)
+        self.assertIn("ssl_protocols TLSv1.2 TLSv1.3;", wrapper)
+
     def test_collector_api_clients_are_hostname_verified_and_distinct(self):
         collector = self.tf.split('collector = {', 1)[1]
         self.assertIn("NOVA_SPLIT_MTLS_ENABLED", collector)

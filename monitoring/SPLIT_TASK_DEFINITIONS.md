@@ -23,6 +23,14 @@ Cada task executa um sidecar curto de materialização. Ele grava apenas os perf
 
 O Collector usa uma imagem AWS Lambda Python 3.12 fixada por digest para disponibilizar boto3 sem pip install no startup. O ECS substitui o entrypoint da imagem Lambda para executar os scripts Python como um container comum de longa duração. O digest exato ainda precisa ser revisado e testado em Fargate. A documentação AWS descreve a imagem base Python e os SDKs incluídos no runtime: https://docs.aws.amazon.com/lambda/latest/dg/python-image.html. O digest torna a versão do SDK incluída reproduzível.
 
+## Contrato das imagens oficiais Zabbix 7.4
+
+As variáveis TLS foram conferidas contra os arquivos de ambiente oficiais da branch 7.4 do projeto `zabbix/zabbix-docker`:
+- [`.env_srv`](https://github.com/zabbix/zabbix-docker/blob/7.4/env_vars/.env_srv): `ZBX_TLSLISTEN`, `ZBX_TLSCAFILE`, `ZBX_TLSCERTFILE`, `ZBX_TLSKEYFILE`, `ZBX_TLS_FRONTENDACCEPT`, `ZBX_TLSFRONTENDCERTISSUER`, `ZBX_TLSFRONTENDCERTSUBJECT`, `ZBX_DBTLSCONNECT` e `ZBX_DBTLSCAFILE`.
+- [`.env_web`](https://github.com/zabbix/zabbix-docker/blob/7.4/env_vars/.env_web): `ZBX_SERVER_TLS_ACTIVE`, `ZBX_SERVER_TLS_CAFILE`, `ZBX_SERVER_TLS_KEYFILE`, `ZBX_SERVER_TLS_CERTFILE`, `ZBX_SERVER_TLS_CERT_ISSUER`, `ZBX_SERVER_TLS_CERT_SUBJECT`, além dos parâmetros TLS do PostgreSQL.
+
+A imagem upstream de Zabbix Web Nginx 7.4 inclui `/etc/nginx/includes/server-ssl.conf` no servidor HTTPS declarado em `nginx_ssl.conf`; o wrapper deste candidato substitui exatamente esse include e exige certificado cliente no listener HTTPS. O listener HTTP 8080 mantém seu caminho original. Os contratos offline verificam estes nomes e o caminho de include, mas não substituem inspeção da imagem digest final e um teste real de container.
+
 ## Caminhos privados de rede
 
 - Collector → proxy mTLS Grafana: TCP 8443.
