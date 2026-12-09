@@ -19,9 +19,8 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
         self.assertIn("var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id", self.tf)
 
     def test_split_tls_secret_slots_are_empty_metadata_only(self):
-        match = re.search(r'monitoring_split_secret_keys = toset\\(\\[(.*?)\\]\\)', self.tf)
-        self.assertIsNotNone(match)
-        keys = set(re.findall(r'"([^"]+)"', match.group(1)))
+        expression = self.tf.split("monitoring_split_secret_keys = toset(", 1)[1].split(")", 1)[0]
+        keys = set(re.findall(r'"([^"]+)"', expression))
         self.assertTrue({
             "zabbix-server-tls", "zabbix-web-tls",
             "grafana-zabbix-client-tls", "collector-sender-tls",
