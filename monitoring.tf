@@ -949,6 +949,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "GRAFANA_URL", value = "http://127.0.0.1:${var.grafana_container_port}/grafana" },
         { name = "ZABBIX_URL", value = "http://127.0.0.1:8080/api_jsonrpc.php" },
         { name = "ZABBIX_WEB_CHECK_URL", value = "http://127.0.0.1:8080/" },
+        { name = "NOVA_FRONTEND_CHECK_URL", value = local.frontend_public_health_url },
         { name = "GRAFANA_HEALTH_CHECK_URL", value = "http://127.0.0.1:${var.grafana_container_port}/grafana/api/health" },
         { name = "MONITOR_CLOUDWATCH", value = "true" },
         { name = "AWS_REGION", value = var.aws_region },
