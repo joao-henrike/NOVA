@@ -404,7 +404,7 @@ def grafana_zabbix_tls_config(env):
         return None
     if mode != "mtls":
         raise MonitoringError("NOVA_GRAFANA_ZABBIX_TLS_MODE must be disabled or mtls")
-    url = env.get("GRAFANA_ZABBIX_URL", "")
+    url = env.get("GRAFANA_ZABBIX_URL", env.get("ZABBIX_URL", ""))
     _validate_private_https_url(url, "Grafana Zabbix datasource")
     ca = _read_tls_material(env.get("NOVA_GRAFANA_ZABBIX_CA_FILE", ""),
                             "Grafana Zabbix CA", "-----BEGIN CERTIFICATE-----")
