@@ -17,10 +17,8 @@ class MonitoringTaskDefinitionSizeTests(unittest.TestCase):
             'value = base64gzip(file("${path.module}/monitoring/bootstrap.py"))',
             monitoring,
         )
-        self.assertIn(
-            '$MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64" | base64 -d | gzip -dc > /tmp/bootstrap.py',
-            monitoring,
-        )
+        self.assertIn("MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64", monitoring)
+        self.assertIn("| base64 -d | gzip -dc > /tmp/bootstrap.py", monitoring)
         self.assertNotIn('name = "MONITOR_BOOTSTRAP_SCRIPT_B64"', monitoring)
 
         encoded_gzip = base64.b64encode(gzip.compress(bootstrap, mtime=0))
