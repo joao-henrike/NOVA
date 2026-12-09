@@ -26,10 +26,11 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
             "grafana": {"grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls"},
             "zabbix-server": {"zabbix-db", "zabbix-server-tls"},
             "zabbix-web": {"zabbix-db", "zabbix-web-tls"},
-            "collector": {"grafana-admin", "zabbix-api", "collector-sender-tls", "zabbix-server-tls"},
+            "collector": {"grafana-admin", "zabbix-api", "collector-sender-tls"},
             "db-init": {"grafana-db", "zabbix-db"},
         })
         self.assertIn('each.key == "db-init" ? [aws_db_instance.monitoring.master_user_secret[0].secret_arn]', self.tf)
+        self.assertNotIn('"zabbix-server-tls"]', self.tf.split('collector     =', 1)[1].split("\n", 1)[0])
         self.assertNotIn("aws_secretsmanager_secret.grafana_admin.arn", self.tf)
 
     def test_separate_roles_and_constrained_trust(self):
