@@ -543,6 +543,11 @@ resource "aws_ecs_task_definition" "monitoring" {
       )
       error_message = "Read-only candidate requires a distinct protected account ID, dev sandbox and reviewed same-account ECR wrapper image digests."
     }
+
+    precondition {
+      condition     = var.zabbix_api_password_mode != "disabled"
+      error_message = "Monitoring task deployment requires an explicit independent Zabbix API credential mode; disabled legacy derivation is no longer supported."
+    }
   }
 
   container_definitions = jsonencode([
@@ -981,13 +986,6 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
     }
   ])
-
-  lifecycle {
-    precondition {
-      condition     = var.zabbix_api_password_mode != "disabled"
-      error_message = "Monitoring task deployment requires an explicit independent Zabbix API credential mode; disabled legacy derivation is no longer supported."
-    }
-  }
 
   depends_on = [aws_secretsmanager_secret_version.grafana_admin]
 
