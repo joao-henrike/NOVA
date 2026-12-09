@@ -12,7 +12,7 @@ locals {
     grafana       = ["grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls"]
     zabbix-server = ["zabbix-db", "zabbix-server-tls"]
     zabbix-web    = ["zabbix-db", "zabbix-web-tls"]
-    collector     = ["grafana-admin", "zabbix-api", "collector-sender-tls", "zabbix-server-tls"]
+    collector     = ["grafana-admin", "zabbix-api", "collector-sender-tls"]
     db-init       = ["grafana-db", "zabbix-db"]
   }
   monitoring_split_private_images = toset(["grafana", "zabbix-server", "zabbix-web"])
