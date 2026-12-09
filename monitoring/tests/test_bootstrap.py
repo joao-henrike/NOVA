@@ -29,10 +29,21 @@ class MonitoringTests(unittest.TestCase):
             "cloudstart-dev-cluster", "cloudstart-dev-db",
             "cloudstart-dev-monitoring-db", "us-east-1", True,
         )
-        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result), 2)
         dashboard = result[0]
         self.assertEqual(dashboard["uid"], "nova-monitoring")
         self.assertEqual(len(dashboard["panels"]), 8)
+        availability = result[1]
+        self.assertEqual(availability["uid"], "nova-frontend-availability")
+        self.assertEqual(len(availability["panels"]), 4)
+        self.assertEqual(
+            availability["panels"][0]["targets"][0]["item"]["filter"],
+            "Failed step of scenario NOVA frontend availability",
+        )
+        self.assertEqual(
+            availability["panels"][1]["targets"][0]["item"]["filter"],
+            "Response time for step Nginx health of scenario NOVA frontend availability",
+        )
         sources = [p["datasource"]["uid"] for p in dashboard["panels"]]
         self.assertEqual(sources[:2], ["nova-zabbix", "nova-zabbix"])
         self.assertEqual(sources[2:], ["nova-cloudwatch"] * 6)
@@ -169,6 +180,80 @@ class MonitoringTests(unittest.TestCase):
         with self.assertRaisesRegex(bootstrap.MonitoringError, "manual review"):
             z.ensure_health_checks("http://internal-web/", "http://grafana/api/health")
         self.assertNotIn("httptest.update", calls)
+
+
+    def test_zabbix_frontend_scenario_and_trigger_are_idempotent(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        state = {"scenario": False, "trigger": False}
+        calls = []
+
+        def fake_call(method, params=None):
+            calls.append((method, params))
+            if method == "host.get":
+                return [{"hostid": "9"}]
+            if method == "httptest.get":
+                if not state["scenario"]:
+                    return []
+                return [{
+                    "httptestid": "20", "delay": "1m", "retries": "1",
+                    "steps": [{
+                        "httpstepid": "21", "name": "Nginx health", "no": "1",
+                        "url": "http://frontend.example/health", "status_codes": "200-399",
+                    }],
+                }]
+            if method == "httptest.create":
+                state["scenario"] = True
+                return {"httptestids": ["20"]}
+            if method == "trigger.get":
+                return [{"triggerid": "22"}] if state["trigger"] else []
+            if method == "trigger.create":
+                state["trigger"] = True
+                return {"triggerids": ["22"]}
+            raise AssertionError(method)
+
+        z.call = fake_call
+        for _ in range(2):
+            z.ensure_frontend_health_check("http://frontend.example/health")
+        methods = [method for method, _ in calls]
+        self.assertEqual(methods.count("httptest.create"), 1)
+        self.assertEqual(methods.count("trigger.create"), 1)
+        self.assertEqual(state, {"scenario": True, "trigger": True})
+
+    def test_zabbix_frontend_scenario_updates_url_and_preserves_step_id(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        calls = []
+
+        def fake_call(method, params=None):
+            calls.append((method, params))
+            if method == "host.get":
+                return [{"hostid": "9"}]
+            if method == "httptest.get":
+                return [{
+                    "httptestid": "20", "delay": "1m", "retries": "1",
+                    "steps": [{
+                        "httpstepid": "21", "name": "Nginx health", "no": "1",
+                        "url": "http://old.example/health", "status_codes": "200-399",
+                    }],
+                }]
+            if method == "httptest.update":
+                return {"httptestids": ["20"]}
+            if method == "trigger.get":
+                return [{"triggerid": "22"}]
+            raise AssertionError(method)
+
+        z.call = fake_call
+        z.ensure_frontend_health_check("https://new.example/health")
+        update = next(params for method, params in calls if method == "httptest.update")
+        self.assertNotIn("hostid", update)
+        self.assertEqual(update["steps"][0]["httpstepid"], "21")
+        self.assertEqual(update["steps"][0]["url"], "https://new.example/health")
+
+    def test_zabbix_frontend_scenario_rejects_unsafe_urls(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        for url in ("ftp://frontend.example/health", "http://user:pass@frontend.example/health",
+                    "http://frontend.example/health?token=secret"):
+            with self.subTest(url=url), self.assertRaises(bootstrap.MonitoringError):
+                z.ensure_frontend_health_check(url)
 
     def test_zabbix_password_first_boot_is_rotated_once(self):
         z = bootstrap.Zabbix("http://example.invalid/api")
@@ -374,7 +459,7 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(state, {"nova-zabbix", "nova-cloudwatch"})
         self.assertEqual(len([a for a in actions if a[0] == "/api/datasources" and a[1] == "POST"]), 2)
         self.assertEqual(len([a for a in actions if a[1] == "PUT"]), 2)
-        self.assertEqual(len([a for a in actions if a[0] == "/api/dashboards/db"]), 1)
+        self.assertEqual(len([a for a in actions if a[0] == "/api/dashboards/db"]), 2)
 
     def test_missing_grafana_password_rejected(self):
         with self.assertRaises(bootstrap.MonitoringError):
