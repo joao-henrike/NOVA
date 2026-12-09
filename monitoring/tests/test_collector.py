@@ -60,6 +60,8 @@ class CollectorTests(unittest.TestCase):
             "NOVA_ZABBIX_SENDER_CA": "/ca.pem",
             "NOVA_ZABBIX_SENDER_CERT": "/cert.pem",
             "NOVA_ZABBIX_SENDER_KEY": "/key.pem",
+            "NOVA_ZABBIX_SENDER_ISSUER": "CN=NOVA Monitoring Client CA,O=NOVA",
+            "NOVA_ZABBIX_SENDER_SUBJECT": "CN=collector.monitoring.internal,O=NOVA",
         }
         for key, value in (
             ("NOVA_ZABBIX_SENDER_HOST", "example.com"),
@@ -67,6 +69,8 @@ class CollectorTests(unittest.TestCase):
             ("NOVA_ZABBIX_TRAPPER_HOST", "0.0.0.0/0"),
             ("NOVA_ZABBIX_TRAPPER_HOST", "zabbix.monitoring.internal"),
             ("NOVA_ZABBIX_SENDER_KEY", ""),
+            ("NOVA_ZABBIX_SENDER_ISSUER", ""),
+            ("NOVA_ZABBIX_SENDER_SUBJECT", ""),
         ):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 collector.sender_config({**remote, key: value})
@@ -76,6 +80,61 @@ class CollectorTests(unittest.TestCase):
                 factory.return_value))
             factory.assert_called_once_with(collector.ssl.Purpose.SERVER_AUTH, cafile="/ca.pem")
             factory.return_value.load_cert_chain.assert_called_once_with(certfile="/cert.pem", keyfile="/key.pem")
+
+    def test_sender_identity_is_explicit_and_certificate_only(self):
+        self.assertIsNone(collector.sender_identity({}))
+        remote = {
+            "NOVA_ZABBIX_SENDER_HOST": "zabbix.monitoring.internal",
+            "NOVA_ZABBIX_SENDER_ISSUER": "CN=NOVA Monitoring Client CA,O=NOVA",
+            "NOVA_ZABBIX_SENDER_SUBJECT": "CN=collector.monitoring.internal,O=NOVA",
+        }
+        self.assertEqual(collector.sender_identity(remote), {
+            "tls_accept": "4",
+            "tls_issuer": remote["NOVA_ZABBIX_SENDER_ISSUER"],
+            "tls_subject": remote["NOVA_ZABBIX_SENDER_SUBJECT"],
+        })
+        for key, value in (("NOVA_ZABBIX_SENDER_ISSUER", ""),
+                           ("NOVA_ZABBIX_SENDER_SUBJECT", ""),
+                           ("NOVA_ZABBIX_SENDER_SUBJECT", "bad\\nsubject")):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                collector.sender_identity({**remote, key: value})
+
+    def test_new_remote_zabbix_hosts_are_created_certificate_only(self):
+        class FakeZabbix:
+            def __init__(self):
+                self.created = None
+            def call(self, method, params):
+                if method == "host.get":
+                    return []
+                if method == "host.create":
+                    self.created = params
+                    return {"hostids": ["new-host"]}
+                raise AssertionError(method)
+        z = FakeZabbix()
+        identity = {"tls_accept": "4", "tls_issuer": "CN=CA", "tls_subject": "CN=collector.internal"}
+        result = collector.ensure_host(z, "group-1", "NOVA-D01", identity)
+        self.assertEqual(result, "new-host")
+        self.assertEqual(z.created["tls_accept"], "4")
+        self.assertEqual(z.created["tls_issuer"], "CN=CA")
+        self.assertEqual(z.created["tls_subject"], "CN=collector.internal")
+
+    def test_existing_remote_zabbix_hosts_require_exact_tls_policy_without_mutation(self):
+        class FakeZabbix:
+            def __init__(self, tls):
+                self.tls = tls
+                self.mutations = []
+            def call(self, method, params):
+                if method == "host.get":
+                    return [{"hostid": "existing-host", **self.tls}]
+                self.mutations.append((method, params))
+                raise AssertionError("Existing host TLS policy must not be mutated")
+        identity = {"tls_accept": "4", "tls_issuer": "CN=CA", "tls_subject": "CN=collector.internal"}
+        accepted = FakeZabbix(identity)
+        self.assertEqual(collector.ensure_host(accepted, "group-1", "NOVA-D01", identity), "existing-host")
+        rejected = FakeZabbix({"tls_accept": "1", "tls_issuer": "", "tls_subject": ""})
+        with self.assertRaisesRegex(ValueError, "reviewed migration"):
+            collector.ensure_host(rejected, "group-1", "NOVA-D01", identity)
+        self.assertEqual(rejected.mutations, [])
 
     def test_remote_sender_no_plaintext_fallback(self):
         with patch.object(collector.socket, "create_connection") as connect:
