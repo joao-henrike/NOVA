@@ -50,7 +50,8 @@ resource "aws_cloudwatch_metric_alarm" "frontend_no_healthy_targets" {
   datapoints_to_alarm = 2
   comparison_operator = "LessThanThreshold"
   threshold           = 1
-  treat_missing_data  = "notBreaching"
+  # AWS reports HealthyHostCount only while targets are registered; an empty target group therefore means DOWN.
+  treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.frontend_alerts.arn]
   ok_actions          = [aws_sns_topic.frontend_alerts.arn]
 
@@ -59,7 +60,7 @@ resource "aws_cloudwatch_metric_alarm" "frontend_no_healthy_targets" {
     TargetGroup  = aws_lb_target_group.frontend[0].arn_suffix
   }
 
-  depends_on = [aws_sns_topic_policy.frontend_alerts]
+  depends_on = [aws_ecs_service.frontend, aws_sns_topic_policy.frontend_alerts]
 }
 
 output "frontend_alerts_sns_topic_arn" {
