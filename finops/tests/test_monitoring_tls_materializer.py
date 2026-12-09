@@ -1,6 +1,5 @@
 """Offline safety tests for monitoring TLS secret file materialization."""
 import importlib.util
-import os
 from pathlib import Path
 import tempfile
 import unittest
