@@ -7,12 +7,12 @@ variable "monitoring_split_identity_candidate" {
 }
 
 locals {
-  monitoring_split_secret_keys = toset(["grafana-admin", "grafana-db", "grafana-encryption", "zabbix-db", "zabbix-api"])
+  monitoring_split_secret_keys = toset(["grafana-admin", "grafana-db", "grafana-encryption", "zabbix-db", "zabbix-api", "zabbix-server-tls", "zabbix-web-tls", "grafana-zabbix-client-tls", "collector-sender-tls"])
   monitoring_split_secret_access = {
-    grafana       = ["grafana-admin", "grafana-db", "grafana-encryption"]
-    zabbix-server = ["zabbix-db"]
-    zabbix-web    = ["zabbix-db"]
-    collector     = ["grafana-admin", "zabbix-api"]
+    grafana       = ["grafana-admin", "grafana-db", "grafana-encryption", "grafana-zabbix-client-tls"]
+    zabbix-server = ["zabbix-db", "zabbix-server-tls"]
+    zabbix-web    = ["zabbix-db", "zabbix-web-tls"]
+    collector     = ["grafana-admin", "zabbix-api", "collector-sender-tls", "zabbix-server-tls"]
     db-init       = ["grafana-db", "zabbix-db"]
   }
   monitoring_split_private_images = toset(["grafana", "zabbix-server", "zabbix-web"])
