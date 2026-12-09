@@ -5,8 +5,11 @@ from __future__ import annotations
 import base64
 import json
 import os
+import stat
 import sys
 import time
+from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -314,13 +317,13 @@ class Grafana:
         retry("Grafana dashboard readback", lambda: self.call(path), attempts=12, delay=2)
         return True
 
-    def configure(self, zabbix_url, zabbix_password, region, enable_cloudwatch, dashboards_data):
+    def configure(self, zabbix_url, zabbix_password, region, enable_cloudwatch, dashboards_data, zabbix_client_tls=None):
         plugin = "/api/plugins/alexanderzobnin-zabbix-app/settings"
         # The plugin is installed from GF_PLUGINS_PREINSTALL, but app plugins
         # require a separate enable action.
         retry("Zabbix Grafana app", lambda: self.call(plugin, "POST", {"enabled": True}),
               attempts=48, delay=5)
-        sources = [{
+        zabbix_source = {
             "uid": "nova-zabbix", "name": "NOVA Zabbix",
             "type": "alexanderzobnin-zabbix-datasource",
             "url": zabbix_url, "access": "proxy", "isDefault": True,
@@ -328,7 +331,22 @@ class Grafana:
                          "trends": True, "trendsFrom": "7d", "trendsRange": "4d",
                          "dbConnectionEnable": False},
             "secureJsonData": {"password": zabbix_password},
-        }]
+        }
+        if zabbix_client_tls is not None:
+            required_tls = {"tlsCACert", "tlsClientCert", "tlsClientKey"}
+            if (not required_tls.issubset(zabbix_client_tls)
+                    or any(not isinstance(zabbix_client_tls[key], str) or not zabbix_client_tls[key]
+                           for key in required_tls)):
+                raise MonitoringError("Grafana Zabbix datasource mTLS material is incomplete")
+            zabbix_source["jsonData"].update({
+                "tlsAuth": True,
+                "tlsAuthWithCACert": True,
+                "tlsSkipVerify": False,
+            })
+            zabbix_source["secureJsonData"].update({
+                key: zabbix_client_tls[key] for key in required_tls
+            })
+        sources = [zabbix_source]
         if enable_cloudwatch:
             sources.append({
                 "uid": "nova-cloudwatch", "name": "NOVA CloudWatch", "type": "cloudwatch",
@@ -346,6 +364,64 @@ class Grafana:
         print(f"Grafana: {len(sources)} data source(s) and {len(dashboards_data)} dashboard(s) configured")
 
 
+def _validate_private_https_url(url, label):
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise MonitoringError(f"{label} URL is invalid ({type(exc).__name__})") from None
+    host = (parsed.hostname or "").lower()
+    if (parsed.scheme != "https" or not host.endswith(".internal")
+            or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or (port is not None and not 1 <= port <= 65535)):
+        raise MonitoringError(f"{label} must use HTTPS on a private .internal DNS name")
+    return host
+
+
+def _read_tls_material(path, label, marker, private=False):
+    try:
+        candidate = Path(path)
+        if (not candidate.is_absolute() or candidate.is_symlink()
+                or not candidate.is_file()):
+            raise ValueError("not a regular absolute file")
+        metadata = candidate.stat()
+        if metadata.st_size < 32 or metadata.st_size > 65536:
+            raise ValueError("unexpected file size")
+        if private and stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise ValueError("private key permissions are too broad")
+        content = candidate.read_text(encoding="ascii")
+        if marker not in content:
+            raise ValueError("unexpected PEM content")
+        return content
+    except (OSError, UnicodeError, ValueError):
+        raise MonitoringError(f"{label} TLS material is missing, unsafe or invalid") from None
+
+
+def grafana_zabbix_tls_config(env):
+    """Return datasource mTLS settings only for an explicitly enabled private HTTPS endpoint."""
+    mode = env.get("NOVA_GRAFANA_ZABBIX_TLS_MODE", "disabled")
+    if mode == "disabled":
+        return None
+    if mode != "mtls":
+        raise MonitoringError("NOVA_GRAFANA_ZABBIX_TLS_MODE must be disabled or mtls")
+    url = env.get("GRAFANA_ZABBIX_URL", "")
+    _validate_private_https_url(url, "Grafana Zabbix datasource")
+    ca = _read_tls_material(env.get("NOVA_GRAFANA_ZABBIX_CA_FILE", ""),
+                            "Grafana Zabbix CA", "-----BEGIN CERTIFICATE-----")
+    cert = _read_tls_material(env.get("NOVA_GRAFANA_ZABBIX_CLIENT_CERT_FILE", ""),
+                              "Grafana Zabbix client certificate", "-----BEGIN CERTIFICATE-----")
+    key = _read_tls_material(env.get("NOVA_GRAFANA_ZABBIX_CLIENT_KEY_FILE", ""),
+                             "Grafana Zabbix client key", "PRIVATE KEY-----", private=True)
+    return {
+        "tlsAuth": True,
+        "tlsAuthWithCACert": True,
+        "tlsSkipVerify": False,
+        "tlsCACert": ca,
+        "tlsClientCert": cert,
+        "tlsClientKey": key,
+    }
+
+
 def resolve_zabbix_password(env):
     # No password derivation or Grafana credential reuse: the API credential
     # must arrive explicitly from the selected Secrets Manager version.
@@ -360,6 +436,8 @@ def run():
     zabbix_password = resolve_zabbix_password(os.environ)
     grafana_url = os.environ["GRAFANA_URL"].rstrip("/")
     zabbix_url = os.environ["ZABBIX_URL"]
+    grafana_zabbix_url = os.getenv("GRAFANA_ZABBIX_URL", zabbix_url)
+    grafana_zabbix_tls = grafana_zabbix_tls_config(os.environ)
     region = os.getenv("AWS_REGION", "us-east-1")
     cloudwatch = os.getenv("MONITOR_CLOUDWATCH", "false").lower() == "true"
 
@@ -375,12 +453,15 @@ def run():
         os.environ["ZABBIX_WEB_CHECK_URL"], os.environ["GRAFANA_HEALTH_CHECK_URL"]
     )
     grafana = Grafana(grafana_url, grafana_password)
-    grafana.configure(zabbix_url, zabbix_password, region, cloudwatch, dashboards(
-        os.getenv("NOVA_CLUSTER", "cloudstart-dev-cluster"),
-        os.getenv("NOVA_APPLICATION_DB", "cloudstart-dev-db"),
-        os.getenv("NOVA_MONITORING_DB", "cloudstart-dev-monitoring-db"),
-        region, cloudwatch,
-    ))
+    grafana.configure(
+        grafana_zabbix_url, zabbix_password, region, cloudwatch, dashboards(
+            os.getenv("NOVA_CLUSTER", "cloudstart-dev-cluster"),
+            os.getenv("NOVA_APPLICATION_DB", "cloudstart-dev-db"),
+            os.getenv("NOVA_MONITORING_DB", "cloudstart-dev-monitoring-db"),
+            region, cloudwatch,
+        ),
+        zabbix_client_tls=grafana_zabbix_tls,
+    )
     print("NOVA monitoring bootstrap complete")
 
 
