@@ -699,6 +699,14 @@ def mark_ready(clock):
 
 
 def run():
+    if os.getenv("NOVA_SPLIT_MTLS_ENABLED", "false").lower() == "true":
+        for component in ("ZABBIX_WEB", "GRAFANA_PROXY"):
+            bootstrap.register_https_client(
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_HOST"],
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_CA_FILE"],
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_CERT_FILE"],
+                os.environ[f"NOVA_COLLECTOR_{component}_TLS_KEY_FILE"],
+            )
     sender_host, trapper_host, sender_tls = sender_config(os.environ)
     trapper_identity = sender_identity(os.environ)
     catalog = decode_catalog(os.environ["NOVA_ZABBIX_CATALOG_B64"])

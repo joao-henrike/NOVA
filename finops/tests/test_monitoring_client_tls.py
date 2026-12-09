@@ -30,6 +30,18 @@ class MonitoringClientTLSTests(unittest.TestCase):
                 for token in tokens + ["monitoring-rds-trust", "readOnly      = true", 'containerName = "grafana-db-init"', 'condition     = "SUCCESS"']:
                     self.assertIn(token, section)
 
+    def test_collector_registers_distinct_verified_mtls_contexts_before_api_clients(self):
+        bootstrap = (ROOT / "monitoring/bootstrap.py").read_text()
+        collector = (ROOT / "monitoring/collector.py").read_text()
+        self.assertIn("HTTPS_CONTEXTS.get", bootstrap)
+        self.assertIn("context.minimum_version = ssl.TLSVersion.TLSv1_2", bootstrap)
+        self.assertIn("context.load_cert_chain(certfile=cert_path, keyfile=key_path)", bootstrap)
+        self.assertIn("NOVA_SPLIT_MTLS_ENABLED", collector)
+        self.assertIn('"ZABBIX_WEB", "GRAFANA_PROXY"', collector)
+        self.assertIn("bootstrap.register_https_client(", collector)
+        self.assertNotIn("CERT_NONE", bootstrap)
+        self.assertNotIn("check_hostname = False", bootstrap)
+
     def test_ca_published_only_after_verified_init(self):
         tf = (ROOT / "monitoring.tf").read_text()
         self.assertLess(tf.index("RDS CA integrity check failed"), tf.index('cp "$PGSSLROOTCERT"'))

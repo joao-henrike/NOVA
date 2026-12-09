@@ -39,6 +39,30 @@ class MonitoringTlsMaterializerTests(unittest.TestCase):
                     self.assertEqual(path.stat().st_mode & 0o777, mode)
                     self.assertIn("A" * 64, path.read_text())
 
+    def test_profiles_pin_file_ownership_to_the_consuming_container(self):
+        expected = {
+            "zabbix-web": (1997, 1995),
+            "zabbix-server": (1997, 1995),
+            "grafana-zabbix-client": (472, 0),
+            "grafana-proxy-server": (0, 0),
+            "collector-sender": (10001, 10001),
+            "collector-grafana-proxy-client": (10001, 10001),
+            "collector-zabbix-web-client": (10001, 10001),
+        }
+        for profile, owner in expected.items():
+            with self.subTest(profile=profile):
+                self.assertEqual(
+                    (tls.PROFILES[profile]["owner_uid"], tls.PROFILES[profile]["owner_gid"]),
+                    owner,
+                )
+
+    def test_web_profile_contains_both_nginx_and_frontend_client_identities(self):
+        files = {item[1] for item in tls.PROFILES["zabbix-web"]["files"]}
+        self.assertTrue({
+            "ssl.crt", "ssl.key", "dhparam.pem", "client-ca.crt",
+            "zabbix-server-ca.crt", "zabbix-web-client.crt", "zabbix-web-client.key",
+        }.issubset(files))
+
     def test_private_keys_are_owner_only_and_public_certificates_are_readable(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "tls"

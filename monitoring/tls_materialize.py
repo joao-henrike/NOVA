@@ -24,6 +24,8 @@ _EC_PRIVATE_KEY_LABEL = "EC " + "PRIVATE " + "KEY"
 PROFILES = {
     "zabbix-web": {
         "directory": "/etc/ssl/nginx",
+        "owner_uid": 1997,
+        "owner_gid": 1995,
         "files": (
             ("NOVA_TLS_SERVER_CERT_PEM", "ssl.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_SERVER_KEY_PEM", "ssl.key", (
@@ -36,10 +38,19 @@ PROFILES = {
                 ("-----BEGIN X9.42 DH PARAMETERS-----", "-----END X9.42 DH PARAMETERS-----"),
             ), 0o444),
             ("NOVA_TLS_CLIENT_CA_PEM", "client-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_ZABBIX_SERVER_CA_PEM", "zabbix-server-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_ZABBIX_WEB_CLIENT_CERT_PEM", "zabbix-web-client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_ZABBIX_WEB_CLIENT_KEY_PEM", "zabbix-web-client.key", (
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
+            ), 0o400),
         ),
     },
     "zabbix-server": {
         "directory": "/run/zabbix/tls",
+        "owner_uid": 1997,
+        "owner_gid": 1995,
         "files": (
             ("NOVA_TLS_SERVER_CERT_PEM", "server.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_SERVER_KEY_PEM", "server.key", (
@@ -52,6 +63,8 @@ PROFILES = {
     },
     "grafana-zabbix-client": {
         "directory": "/run/nova/tls/grafana-zabbix",
+        "owner_uid": 472,
+        "owner_gid": 0,
         "files": (
             ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
@@ -64,6 +77,50 @@ PROFILES = {
     },
     "collector-sender": {
         "directory": "/run/nova/tls/collector",
+        "owner_uid": 10001,
+        "owner_gid": 10001,
+        "files": (
+            ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_KEY_PEM", "client.key", (
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
+            ), 0o400),
+        ),
+    },
+    "grafana-proxy-server": {
+        "directory": "/run/nova/tls/grafana-proxy",
+        "owner_uid": 0,
+        "owner_gid": 0,
+        "files": (
+            ("NOVA_TLS_SERVER_CERT_PEM", "server.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_SERVER_KEY_PEM", "server.key", (
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
+            ), 0o400),
+            ("NOVA_TLS_CLIENT_CA_PEM", "client-ca.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+        ),
+    },
+    "collector-grafana-proxy-client": {
+        "directory": "/run/nova/tls/grafana-client",
+        "owner_uid": 10001,
+        "owner_gid": 10001,
+        "files": (
+            ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
+            ("NOVA_TLS_CLIENT_KEY_PEM", "client.key", (
+                ("-----BEGIN " + _PRIVATE_KEY_LABEL + "-----", "-----END " + _PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _RSA_PRIVATE_KEY_LABEL + "-----", "-----END " + _RSA_PRIVATE_KEY_LABEL + "-----"),
+                ("-----BEGIN " + _EC_PRIVATE_KEY_LABEL + "-----", "-----END " + _EC_PRIVATE_KEY_LABEL + "-----"),
+            ), 0o400),
+        ),
+    },
+    "collector-zabbix-web-client": {
+        "directory": "/run/nova/tls/zabbix-web-client",
+        "owner_uid": 10001,
+        "owner_gid": 10001,
         "files": (
             ("NOVA_TLS_CA_PEM", "ca.pem", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
             ("NOVA_TLS_CLIENT_CERT_PEM", "client.crt", (("-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"),), 0o444),
@@ -110,6 +167,8 @@ def materialize(profile: str, env: dict, output_dir: str | Path | None = None) -
         if directory.is_symlink() or not directory.is_dir():
             raise ValueError("not a regular directory")
         os.chmod(directory, 0o700)
+        if output_dir is None:
+            os.chown(directory, spec["owner_uid"], spec["owner_gid"])
     except OSError:
         raise MaterializationError("TLS output directory is unavailable") from None
     except ValueError:
@@ -133,6 +192,8 @@ def materialize(profile: str, env: dict, output_dir: str | Path | None = None) -
             temporary_paths.append(temporary)
             try:
                 os.fchmod(fd, mode)
+                if output_dir is None:
+                    os.fchown(fd, spec["owner_uid"], spec["owner_gid"])
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(content)
                     handle.flush()

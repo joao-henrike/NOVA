@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import ssl
 import stat
 import sys
 import time
@@ -18,6 +19,10 @@ class MonitoringError(RuntimeError):
     pass
 
 
+# Per-host TLS contexts keep each private client identity scoped to its endpoint.
+HTTPS_CONTEXTS = {}
+
+
 def http_json(url: str, method: str = "GET", data=None, auth: str = ""):
     payload = None if data is None else json.dumps(data).encode("utf-8")
     headers = {"Accept": "application/json"}
@@ -26,7 +31,11 @@ def http_json(url: str, method: str = "GET", data=None, auth: str = ""):
     if auth:
         headers["Authorization"] = auth
     try:
-        with urlopen(Request(url, data=payload, headers=headers, method=method), timeout=8) as r:
+        parsed = urlsplit(url)
+        context = HTTPS_CONTEXTS.get((parsed.hostname or "").lower()) if parsed.scheme == "https" else None
+        request = Request(url, data=payload, headers=headers, method=method)
+        options = {"context": context} if context is not None else {}
+        with urlopen(request, timeout=8, **options) as r:
             raw = r.read()
             return json.loads(raw.decode("utf-8")) if raw else {}
     except HTTPError as exc:
@@ -395,6 +404,27 @@ def _read_tls_material(path, label, marker, private=False):
         return content
     except (OSError, UnicodeError, ValueError):
         raise MonitoringError(f"{label} TLS material is missing, unsafe or invalid") from None
+
+
+def register_https_client(host, ca_path, cert_path, key_path):
+    """Register a verified mTLS client context for one private service host."""
+    normalized = (host or "").lower()
+    if (not normalized.endswith(".internal") or len(normalized) > 253
+            or any(char in normalized for char in "/:@\\\\") ):
+        raise MonitoringError("mTLS client host must be a private .internal DNS name")
+    ca = _read_tls_material(ca_path, "mTLS CA", "-----BEGIN CERTIFICATE-----")
+    cert = _read_tls_material(cert_path, "mTLS client certificate", "-----BEGIN CERTIFICATE-----")
+    key = _read_tls_material(key_path, "mTLS client key", "PRIVATE KEY-----", private=True)
+    # Re-check paths through OpenSSL's loader so malformed certificates, keys,
+    # and mismatched certificate/key pairs fail before any API request.
+    try:
+        context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH, cafile=ca_path)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(certfile=cert_path, keyfile=key_path)
+    except (OSError, ssl.SSLError, ValueError):
+        raise MonitoringError("mTLS client identity is invalid or unreadable") from None
+    HTTPS_CONTEXTS[normalized] = context
+    return context
 
 
 def grafana_zabbix_tls_config(env):
