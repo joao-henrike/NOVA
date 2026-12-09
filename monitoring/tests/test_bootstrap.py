@@ -260,7 +260,7 @@ class MonitoringTests(unittest.TestCase):
     def test_wrong_zabbix_credentials_fail_without_resetting(self):
         z = bootstrap.Zabbix("http://example.invalid/api")
         with patch.object(z, "login", side_effect=bootstrap.MonitoringError("denied")):
-            with self.assertRaisesRegex(bootstrap.MonitoringError, "recover"):
+            with self.assertRaisesRegex(bootstrap.MonitoringError, "steady mode"):
                 z.authenticate("valid-length-password-987012345678901234567890")
 
     def test_grafana_sources_create_once_then_update(self):
