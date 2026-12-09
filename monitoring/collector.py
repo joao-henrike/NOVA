@@ -342,7 +342,7 @@ def sender_config(env):
             raise ValueError("Inconsistent loopback sender configuration")
         return host, source, None
     # Require distinct service DNS names, not public IPs, broad CIDRs or macros.
-    private_dns = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+internal"
+    private_dns = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+internal"
     if (len(host) > 253 or len(source) > 253 or host == source
             or not re.fullmatch(private_dns, host)
             or not re.fullmatch(private_dns, source) or not all(files) or not identity):
