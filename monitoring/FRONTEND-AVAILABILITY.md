@@ -19,7 +19,7 @@ O snapshot fica em `.deploy/nginx-demo-state.json`, com permissões restritas. E
 - O bootstrap cria o cenário HTTP `NOVA frontend availability` no host `NOVA-Monitoring`, verificando o endpoint público `/health` a cada minuto.
 - A trigger `NOVA frontend unavailable` é ativada quando o cenário falha.
 - O dashboard Grafana `NOVA | Frontend Availability` mostra UP/DOWN, tempo de resposta e histórico da falha.
-- O alarme CloudWatch monitora `AWS/ApplicationELB / HealthyHostCount` do target group frontend. Duas janelas consecutivas de um minuto sem targets saudáveis levam ao estado ALARM; quando volta a existir target saudável, o estado volta a OK.
+- O alarme CloudWatch monitora `AWS/ApplicationELB / HealthyHostCount` do target group frontend. A AWS só publica essa métrica enquanto há targets registrados; por isso, dados ausentes são tratados como DOWN. Duas janelas de um minuto acionam ALARM; quando os targets saudáveis retornam, o alarme volta a OK.
 - SNS envia e-mail tanto na queda quanto na recuperação. A inscrição por e-mail precisa ser confirmada pelo destinatário.
 
 O e-mail usa SNS/CloudWatch, separado do Zabbix. Assim, o aviso continua independente do processo Zabbix/Grafana que apresenta o dashboard.
