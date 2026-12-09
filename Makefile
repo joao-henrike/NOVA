@@ -62,7 +62,7 @@ inventory-cloud:
 
 # Read-only AWS/S3 audit. Detects legacy Terraform ownership before any writes.
 audit-cloud:
-	@set -a; source config/dev.env; set +a; python3 scripts/check-cloud-state-ownership.py
+	@set -e; set -a; source "$${NOVA_CONFIG_ENV:-config/dev.env}"; set +a; python3 scripts/check-cloud-state-ownership.py
 
 # Live AWS operations: read-only by default; state changes require explicit ACTION values.
 ACTION ?= menu
@@ -140,3 +140,86 @@ smoke:
 	@status=$(curl --silent --output /tmp/nova-items.json --write-out "%{http_code}" http://127.0.0.1:8080/api/items); \
 	test "$$status" = "401"
 	@echo "Local smoke tests passed."
+
+# Generate local, account-bound metadata; no AWS provisioning.
+.PHONY: account-config
+account-config:
+	bash scripts/configure-account.sh "$(ACCOUNT)"
+
+.PHONY: infra-audit
+infra-audit:
+	bash scripts/infra-acceptance-readonly.sh
+
+# Read-only versioned state recovery inventory; backup path must not exist.
+.PHONY: state-recovery-review
+state-recovery-review:
+	python3 scripts/nova_state_recovery.py --account "$(ACCOUNT)" --backup-dir "$(BACKUP_DIR)"
+
+.PHONY: ops-shutdown-preview ops-resume-preview
+ops-shutdown-preview:
+	bash scripts/nova-ops-infrastructure.sh shutdown --preview
+
+ops-resume-preview:
+	bash scripts/nova-ops-infrastructure.sh resume --preview
+
+# Read-only sandbox acceptance. Never deploys or tears down resources.
+.PHONY: sandbox-acceptance-test
+sandbox-acceptance-test:
+	python3 -m unittest discover -s finops/tests -p test_sandbox_acceptance.py -v
+
+# Read-only metadata audit; does not retrieve or rotate secret values.
+.PHONY: secret-rotation-review
+secret-rotation-review:
+	python3 scripts/secret_rotation_review.py --account "$(ACCOUNT)"
+
+.PHONY: production-review-test
+production-review-test:
+	python3 -m unittest discover -s finops/tests -p test_production_review.py -v
+
+.PHONY: state-recovery-local-test
+state-recovery-local-test:
+	python3 -m unittest discover -s finops/tests -p test_state_recovery_local.py -v
+
+.PHONY: rds-restore-executor-test
+rds-restore-executor-test:
+	python3 -m unittest discover -s finops/tests -p test_rds_restore_executor.py -v
+
+.PHONY: ops-lifecycle-test
+ops-lifecycle-test:
+	python3 -m unittest discover -s finops/tests -p test_ops_lifecycle.py -v
+
+.PHONY: rotation-readiness
+rotation-readiness:
+	python3 scripts/rotation_readiness.py --account "$(ACCOUNT)"
+
+.PHONY: dr-review
+dr-review:
+	python3 scripts/disaster_recovery_review.py --account "$(ACCOUNT)" --rpo-minutes "$(RPO_MINUTES)" --min-retention-days "$(RETENTION_DAYS)"
+
+.PHONY: release-review
+release-review:
+	python3 scripts/release_review.py --account "$(ACCOUNT)" --commit "$(COMMIT)" --inputs "$(INPUTS)" --directory "$(EVIDENCE_DIR)"
+
+.PHONY: monitoring-images-preview
+monitoring-images-preview:
+	python3 scripts/publish_monitoring_images.py --account "$(ACCOUNT)" --protected-account "$(PROTECTED_ACCOUNT)" --commit "$(COMMIT)"
+
+.PHONY: state-recovery-native-test
+state-recovery-native-test:
+	python3 -m unittest discover -s finops/tests -p test_state_recovery_native.py -v
+
+.PHONY: restore-sql-probe-test
+restore-sql-probe-test:
+	python3 -m unittest discover -s finops/tests -p test_rds_restore_sql_probe.py -v
+
+.PHONY: restore-cleanup-test
+restore-cleanup-test:
+	python3 -m unittest discover -s finops/tests -p test_rds_restore_cleanup.py -v
+
+.PHONY: sandbox-rebuild-test
+sandbox-rebuild-test:
+	python3 -m unittest discover -s finops/tests -p test_sandbox_rebuild_gate.py -v
+
+.PHONY: sns-review-test
+sns-review-test:
+	python3 -m unittest discover -s finops/tests -p test_sns_delivery_review.py -v

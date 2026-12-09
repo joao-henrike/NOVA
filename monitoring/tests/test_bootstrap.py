@@ -1,6 +1,8 @@
 """Contract tests for the monitoring-only bootstrap; no live API or AWS calls."""
 from __future__ import annotations
 
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +10,20 @@ from monitoring import bootstrap
 
 
 class MonitoringTests(unittest.TestCase):
+    def test_independent_zabbix_credential_is_independent_of_grafana(self):
+        independent = "synthetic-zabbix-password-32-characters-minimum"
+        self.assertEqual(bootstrap.resolve_zabbix_password({
+            "GRAFANA_PASSWORD": "before", "ZABBIX_PASSWORD": independent}), independent)
+        self.assertEqual(bootstrap.resolve_zabbix_password({
+            "GRAFANA_PASSWORD": "after", "ZABBIX_PASSWORD": independent}), independent)
+
+    def test_zabbix_password_is_required_and_never_derived(self):
+        for env in ({}, {"GRAFANA_PASSWORD": "legacy"},
+                    {"ZABBIX_PASSWORD": ""}, {"ZABBIX_PASSWORD": "too-short"}):
+            with self.subTest(env=env), self.assertRaises(bootstrap.MonitoringError):
+                bootstrap.resolve_zabbix_password(env)
+
+
     def test_dashboard_uses_live_zabbix_and_cloudwatch_data_sources(self):
         result = bootstrap.dashboards(
             "cloudstart-dev-cluster", "cloudstart-dev-db",
@@ -156,7 +172,7 @@ class MonitoringTests(unittest.TestCase):
 
     def test_zabbix_password_first_boot_is_rotated_once(self):
         z = bootstrap.Zabbix("http://example.invalid/api")
-        password = "a-new-strong-password-123"
+        password = "a-new-strong-password-1234567890"
         attempts = []
         calls = []
         def fake_login(value):
@@ -175,10 +191,55 @@ class MonitoringTests(unittest.TestCase):
             raise AssertionError(method)
         z.login = fake_login
         z.call = fake_call
-        z.authenticate(password)
+        z.authenticate(password, mode="fresh")
         self.assertEqual(attempts, [password, "zabbix", password])
         self.assertEqual([name for name, _ in calls], ["user.get", "user.update"])
         self.assertEqual(z.token, "token")
+
+    def test_zabbix_legacy_credential_migrates_once_without_default_fallback(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        old_password = "legacy-existing-admin-password"
+        new_password = "new-independent-admin-password-32-characters"
+        attempts = []
+        calls = []
+
+        def fake_login(value):
+            attempts.append(value)
+            if value == old_password:
+                return "legacy-token"
+            if value == new_password:
+                if attempts.count(new_password) == 1:
+                    raise bootstrap.MonitoringError("not initialized")
+                return "new-token"
+            raise bootstrap.MonitoringError("wrong credential")
+
+        def fake_call(method, params=None):
+            calls.append((method, params))
+            if method == "user.get":
+                return [{"userid": "1"}]
+            if method == "user.update":
+                self.assertEqual(params["current_passwd"], old_password)
+                self.assertEqual(params["passwd"], new_password)
+                return {"userids": ["1"]}
+            raise AssertionError(method)
+
+        z.login = fake_login
+        z.call = fake_call
+        z.authenticate(new_password, mode="legacy", legacy_password=old_password)
+        self.assertEqual(attempts, [new_password, old_password, new_password])
+        self.assertEqual([name for name, _ in calls], ["user.get", "user.update"])
+        self.assertEqual(z.token, "new-token")
+
+    def test_zabbix_steady_mode_fails_closed_without_default_fallback(self):
+        z = bootstrap.Zabbix("http://example.invalid/api")
+        attempts = []
+        def fake_login(value):
+            attempts.append(value)
+            raise bootstrap.MonitoringError("wrong credential")
+        z.login = fake_login
+        with self.assertRaisesRegex(bootstrap.MonitoringError, "steady mode"):
+            z.authenticate("new-independent-admin-password-32-characters", mode="steady")
+        self.assertEqual(attempts, ["new-independent-admin-password-32-characters"])
 
     def test_zabbix_login_never_reuses_old_authentication_token(self):
         z = bootstrap.Zabbix("http://zabbix.invalid/api_jsonrpc.php")
@@ -201,8 +262,93 @@ class MonitoringTests(unittest.TestCase):
     def test_wrong_zabbix_credentials_fail_without_resetting(self):
         z = bootstrap.Zabbix("http://example.invalid/api")
         with patch.object(z, "login", side_effect=bootstrap.MonitoringError("denied")):
-            with self.assertRaisesRegex(bootstrap.MonitoringError, "recover"):
-                z.authenticate("valid-length-password-987")
+            with self.assertRaisesRegex(bootstrap.MonitoringError, "steady mode"):
+                z.authenticate("valid-length-password-987012345678901234567890")
+
+    def test_grafana_zabbix_tls_disabled_preserves_loopback_default(self):
+        self.assertIsNone(bootstrap.grafana_zabbix_tls_config({}))
+
+    def test_grafana_zabbix_mtls_rejects_http_downgrade_before_reading_secrets(self):
+        with self.assertRaisesRegex(bootstrap.MonitoringError, "HTTPS"):
+            bootstrap.grafana_zabbix_tls_config({
+                "NOVA_GRAFANA_ZABBIX_TLS_MODE": "mtls",
+                "GRAFANA_ZABBIX_URL": "http://zabbix-web.monitoring.internal:8080/api_jsonrpc.php",
+            })
+
+    def test_grafana_zabbix_mtls_requires_private_dns(self):
+        with self.assertRaisesRegex(bootstrap.MonitoringError, "private .internal"):
+            bootstrap.grafana_zabbix_tls_config({
+                "NOVA_GRAFANA_ZABBIX_TLS_MODE": "mtls",
+                "GRAFANA_ZABBIX_URL": "https://zabbix.example.com/api_jsonrpc.php",
+            })
+
+    def test_grafana_zabbix_mtls_material_is_loaded_and_key_is_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ca = root / "ca.pem"
+            cert = root / "client.pem"
+            key = root / "client.key"
+            ca.write_text("-----BEGIN CERTIFICATE-----\nsynthetic-ca\n-----END CERTIFICATE-----\n")
+            cert.write_text("-----BEGIN CERTIFICATE-----\nsynthetic-client\n-----END CERTIFICATE-----\n")
+            key.write_text("-----BEGIN PRIVATE KEY-----\nsynthetic-key\n-----END PRIVATE KEY-----\n")
+            key.chmod(0o600)
+            env = {
+                "NOVA_GRAFANA_ZABBIX_TLS_MODE": "mtls",
+                "GRAFANA_ZABBIX_URL": "https://zabbix-web.monitoring.internal:8443/api_jsonrpc.php",
+                "NOVA_GRAFANA_ZABBIX_CA_FILE": str(ca),
+                "NOVA_GRAFANA_ZABBIX_CLIENT_CERT_FILE": str(cert),
+                "NOVA_GRAFANA_ZABBIX_CLIENT_KEY_FILE": str(key),
+            }
+            result = bootstrap.grafana_zabbix_tls_config(env)
+            self.assertTrue(result["tlsAuth"])
+            self.assertTrue(result["tlsAuthWithCACert"])
+            self.assertFalse(result["tlsSkipVerify"])
+            self.assertEqual(result["tlsCACert"], ca.read_text())
+            self.assertEqual(result["tlsClientCert"], cert.read_text())
+            self.assertEqual(result["tlsClientKey"], key.read_text())
+
+            key.chmod(0o644)
+            with self.assertRaisesRegex(bootstrap.MonitoringError, "key"):
+                bootstrap.grafana_zabbix_tls_config(env)
+
+    def test_grafana_configure_persists_mtls_in_secure_json_data(self):
+        grafana = bootstrap.Grafana("http://grafana:3000", "admin-password")
+        actions = []
+        datasources = set()
+        dashboards = set()
+
+        def fake_call(path, method="GET", data=None):
+            actions.append((path, method, data))
+            if path == "/api/datasources/uid/nova-zabbix" and method == "GET":
+                return {"uid": "nova-zabbix"} if "nova-zabbix" in datasources else None
+            if path == "/api/datasources" and method == "POST":
+                datasources.add(data["uid"])
+                return {"datasource": {"uid": data["uid"]}}
+            if path.startswith("/api/dashboards/uid/") and method == "GET":
+                uid = path.rsplit("/", 1)[-1]
+                return {"dashboard": {"uid": uid}} if uid in dashboards else None
+            if path == "/api/dashboards/db" and method == "POST":
+                dashboards.add(data["dashboard"]["uid"])
+                return {"status": "success", "uid": data["dashboard"]["uid"]}
+            return {"status": "ok"}
+
+        grafana.call = fake_call
+        tls = {
+            "tlsCACert": "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----",
+            "tlsClientCert": "-----BEGIN CERTIFICATE-----\nclient\n-----END CERTIFICATE-----",
+            "tlsClientKey": "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
+        }
+        grafana.configure(
+            "https://zabbix-web.monitoring.internal:8443/api_jsonrpc.php",
+            "independent-zabbix-password", "us-east-1", False,
+            bootstrap.dashboards("c", "a", "b", "us-east-1", False), tls,
+        )
+        source = next(row[2] for row in actions if row[0] == "/api/datasources" and row[1] == "POST")
+        self.assertTrue(source["jsonData"]["tlsAuth"])
+        self.assertTrue(source["jsonData"]["tlsAuthWithCACert"])
+        self.assertFalse(source["jsonData"]["tlsSkipVerify"])
+        for key, value in tls.items():
+            self.assertEqual(source["secureJsonData"][key], value)
 
     def test_grafana_sources_create_once_then_update(self):
         grafana = bootstrap.Grafana("http://grafana:3000", "admin-password")

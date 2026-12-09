@@ -52,6 +52,125 @@ class CollectorTests(unittest.TestCase):
         collector.restore_cursors(FakeZabbix(), items, last)
         self.assertEqual(last, {("host", "old"): 100, ("host", "new"): 200})
 
+    def test_sender_default_and_invalid_remote_config(self):
+        self.assertEqual(collector.sender_config({}), ("127.0.0.1", "127.0.0.1", None))
+        remote = {
+            "NOVA_ZABBIX_SENDER_HOST": "zabbix.monitoring.internal",
+            "NOVA_ZABBIX_TRAPPER_HOST": "collector.monitoring.internal",
+            "NOVA_ZABBIX_SENDER_CA": "/ca.pem",
+            "NOVA_ZABBIX_SENDER_CERT": "/cert.pem",
+            "NOVA_ZABBIX_SENDER_KEY": "/key.pem",
+            "NOVA_ZABBIX_SENDER_ISSUER": "CN=NOVA Monitoring Client CA,O=NOVA",
+            "NOVA_ZABBIX_SENDER_SUBJECT": "CN=collector.monitoring.internal,O=NOVA",
+        }
+        for key, value in (
+            ("NOVA_ZABBIX_SENDER_HOST", "example.com"),
+            ("NOVA_ZABBIX_SENDER_HOST", "10.20.1.2"),
+            ("NOVA_ZABBIX_TRAPPER_HOST", "0.0.0.0/0"),
+            ("NOVA_ZABBIX_TRAPPER_HOST", "zabbix.monitoring.internal"),
+            ("NOVA_ZABBIX_SENDER_KEY", ""),
+            ("NOVA_ZABBIX_SENDER_ISSUER", ""),
+            ("NOVA_ZABBIX_SENDER_SUBJECT", ""),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                collector.sender_config({**remote, key: value})
+        with patch.object(collector.ssl, "create_default_context") as factory:
+            self.assertEqual(collector.sender_config(remote), (
+                remote["NOVA_ZABBIX_SENDER_HOST"], remote["NOVA_ZABBIX_TRAPPER_HOST"],
+                factory.return_value))
+            factory.assert_called_once_with(collector.ssl.Purpose.SERVER_AUTH, cafile="/ca.pem")
+            factory.return_value.load_cert_chain.assert_called_once_with(certfile="/cert.pem", keyfile="/key.pem")
+
+    def test_sender_identity_is_explicit_and_certificate_only(self):
+        self.assertIsNone(collector.sender_identity({}))
+        remote = {
+            "NOVA_ZABBIX_SENDER_HOST": "zabbix.monitoring.internal",
+            "NOVA_ZABBIX_SENDER_ISSUER": "CN=NOVA Monitoring Client CA,O=NOVA",
+            "NOVA_ZABBIX_SENDER_SUBJECT": "CN=collector.monitoring.internal,O=NOVA",
+        }
+        self.assertEqual(collector.sender_identity(remote), {
+            "tls_accept": "4",
+            "tls_issuer": remote["NOVA_ZABBIX_SENDER_ISSUER"],
+            "tls_subject": remote["NOVA_ZABBIX_SENDER_SUBJECT"],
+        })
+        for key, value in (("NOVA_ZABBIX_SENDER_ISSUER", ""),
+                           ("NOVA_ZABBIX_SENDER_SUBJECT", ""),
+                           ("NOVA_ZABBIX_SENDER_SUBJECT", "bad\nsubject")):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                collector.sender_identity({**remote, key: value})
+
+    def test_new_remote_zabbix_hosts_are_created_certificate_only(self):
+        class FakeZabbix:
+            def __init__(self):
+                self.created = None
+            def call(self, method, params):
+                if method == "host.get":
+                    return []
+                if method == "host.create":
+                    self.created = params
+                    return {"hostids": ["new-host"]}
+                raise AssertionError(method)
+        z = FakeZabbix()
+        identity = {"tls_accept": "4", "tls_issuer": "CN=CA", "tls_subject": "CN=collector.internal"}
+        result = collector.ensure_host(z, "group-1", "NOVA-D01", identity)
+        self.assertEqual(result, "new-host")
+        self.assertEqual(z.created["tls_accept"], "4")
+        self.assertEqual(z.created["tls_issuer"], "CN=CA")
+        self.assertEqual(z.created["tls_subject"], "CN=collector.internal")
+
+    def test_existing_remote_zabbix_hosts_require_exact_tls_policy_without_mutation(self):
+        class FakeZabbix:
+            def __init__(self, tls):
+                self.tls = tls
+                self.mutations = []
+            def call(self, method, params):
+                if method == "host.get":
+                    return [{"hostid": "existing-host", **self.tls}]
+                self.mutations.append((method, params))
+                raise AssertionError("Existing host TLS policy must not be mutated")
+        identity = {"tls_accept": "4", "tls_issuer": "CN=CA", "tls_subject": "CN=collector.internal"}
+        accepted = FakeZabbix(identity)
+        self.assertEqual(collector.ensure_host(accepted, "group-1", "NOVA-D01", identity), "existing-host")
+        rejected = FakeZabbix({"tls_accept": "1", "tls_issuer": "", "tls_subject": ""})
+        with self.assertRaisesRegex(ValueError, "reviewed migration"):
+            collector.ensure_host(rejected, "group-1", "NOVA-D01", identity)
+        self.assertEqual(rejected.mutations, [])
+
+    def test_remote_sender_no_plaintext_fallback(self):
+        with patch.object(collector.socket, "create_connection") as connect:
+            with self.assertRaises(ValueError):
+                collector.sender([], "zabbix.monitoring.internal")
+            connect.assert_not_called()
+
+    def test_remote_sender_authenticated_socket(self):
+        import struct
+        context = collector.ssl.SSLContext(collector.ssl.PROTOCOL_TLS_CLIENT)
+        payload = json.dumps({"response": "success", "info": "processed: 1; failed: 0; total: 1"}).encode()
+        with patch.object(collector.socket, "create_connection") as connect, patch.object(context, "wrap_socket") as wrap:
+            conn = wrap.return_value.__enter__.return_value
+            conn.recv.side_effect = [b"ZBXD\x01" + struct.pack("<Q", len(payload)), payload]
+            collector.sender([{"host": "NOVA", "key": "x"}], "zabbix.monitoring.internal", context)
+            connect.assert_called_once_with(("zabbix.monitoring.internal", 10051), timeout=12)
+            wrap.assert_called_once_with(connect.return_value.__enter__.return_value,
+                                         server_hostname="zabbix.monitoring.internal")
+            conn.sendall.assert_called_once()
+
+    def test_existing_trapper_source_is_not_implicitly_rewritten(self):
+        class FakeZabbix:
+            def call(self, method, params):
+                if method == "hostgroup.get":
+                    return [{"groupid": "1"}]
+                if method == "host.get":
+                    return [{"hostid": "2"}]
+                if method == "item.get":
+                    return [{"itemid": "3", "key_": "metric", "name": "Metric",
+                             "type": "2", "value_type": "0", "trapper_hosts": "127.0.0.1"}]
+                raise AssertionError(method)
+        items = {("host", "metric"): ("Metric", "")}
+        self.assertEqual(collector.ensure_items(FakeZabbix(), items), "1")
+        with self.assertRaisesRegex(ValueError, "reviewed migration"):
+            collector.ensure_items(FakeZabbix(), items, "collector.monitoring.internal")
+
     def test_metric_identity_stable(self):
         a = {"namespace": "AWS/ECS", "metricName": "CPUUtilization", "dimensions": {"a": "b", "c": "d"},
              "statistic": "Average", "period": "300"}
@@ -62,6 +181,22 @@ class CollectorTests(unittest.TestCase):
         self.assertIsNone(collector.row("host", "item", None, 1))
         self.assertIsNone(collector.row("host", "item", float("nan"), 1))
         self.assertEqual(collector.row("host", "item", 0, 1)["value"], "0.0")
+
+    def test_coverage_distinguishes_missing_stale_and_ineligible(self):
+        spec = {"dimensions": {"ServiceName": "nova"}, "period": 300}
+        specs = {"fresh": spec, "stale": spec, "missing": spec,
+                 "ineligible": {**spec, "dimensions": {"ServiceName": None}}}
+        counts = collector.coverage(specs, {"fresh": {9990: 0}, "stale": {8000: 12},
+                    "unknown": {9990: 5}, "ineligible": {9990: 5}}, 10000)
+        self.assertEqual(counts, {"expected": 3, "available": 2, "not_applicable": 1,
+                                  "missing": 1, "stale": 1, "fresh": 1})
+
+    def test_no_data_does_not_become_success(self):
+        spec = {"dimensions": {}, "period": 300}
+        result = collector.coverage({"a": spec}, {"a": {}}, 10000)
+        self.assertEqual(result["missing"], 1)
+        self.assertEqual(result["fresh"], 0)
+        self.assertEqual(collector.coverage({"a": spec}, {"a": {10001: 2}}, 10000)["fresh"], 0)
 
     def test_metric_data_parsing(self):
         import xml.etree.ElementTree as ET

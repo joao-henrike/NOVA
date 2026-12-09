@@ -129,3 +129,10 @@ The AWS role adds read-only Describe permissions and ECR image inventory for the
 5. Monitoring remains a single task; independently monitor its health and establish alert delivery before relying on it operationally. Local Compose continues the original bootstrap only; AWS-specific collector requires ECS credentials.
 
 Limitations: runtime Zabbix/Grafana API and AWS integration are not yet homologated. Collection of all 506 composite requirements needs instrumentation and additional data sources; existing contract definitions alone do not provide them.
+
+
+## Split architecture candidate (not current runtime)
+
+A separate opt-in split architecture is drafted in Terraform. It defines isolated task-definition candidates for Zabbix Server, Zabbix Web, Grafana with an Nginx mTLS proxy, and Collector, plus the separate fresh-database initializer already documented elsewhere. These definitions are not the currently running combined monitoring task.
+
+See [Split task definitions](SPLIT_TASK_DEFINITIONS.md) for per-task IAM boundaries, volume and TLS materialization, required Secrets Manager JSON schema, private network flows and acceptance gates. The separate [zero-task service registration](SPLIT_SERVICE_REGISTRATION.md) candidate can register ECS service objects with `desired_count=0` and Cloud Map bindings, but it does not launch tasks or create Cloud Map instances. It does not attach an ALB target group or change the existing Grafana listener. Both candidate flags default to false. This repository change does not seed secrets/certificates, initialize the new databases, apply Terraform, scale services or cut over the existing monitoring service. Live mTLS handshakes and an independently reviewed plan remain required.

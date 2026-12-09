@@ -24,7 +24,18 @@ resource "aws_lb" "this" {
   enable_xff_client_port     = false
   security_groups            = [aws_security_group.alb.id]
   subnets                    = [for subnet in aws_subnet.public : subnet.id]
-  enable_deletion_protection = var.alb_deletion_protection
+  enable_deletion_protection = var.environment != "dev" || var.alb_deletion_protection
+
+  dynamic "access_logs" {
+    for_each = var.observability_alb_logs ? [1] : []
+    content {
+      enabled = true
+      bucket  = aws_s3_bucket.alb_access_logs[0].id
+      prefix  = local.alb_log_prefix
+    }
+  }
+
+  depends_on = [aws_s3_bucket_policy.alb_access_logs]
 
   tags = merge(local.global_tags, {
     Name = "${local.name}-alb"
@@ -85,44 +96,42 @@ resource "aws_lb_target_group" "backend" {
 
 #trivy:ignore:AWS-0054
 resource "aws_lb_listener" "http" {
-  count = var.enable_public_alb && var.acm_certificate_arn == "" ? 1 : 0
+  count = var.enable_public_alb ? 1 : 0
 
   load_balancer_arn = aws_lb.this[0].arn
   port              = 80
   protocol          = "HTTP"
 
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.frontend[0].arn
-  }
-
-  tags = merge(local.global_tags, {
-    Name = "${local.name}-http-listener"
-  })
-}
-
-resource "aws_lb_listener" "http_redirect" {
-  count = var.enable_public_alb && var.acm_certificate_arn != "" ? 1 : 0
-
-  load_balancer_arn = aws_lb.this[0].arn
-  port              = 80
-  protocol          = "HTTP"
-
-  default_action {
-    type = "redirect"
-
-    redirect {
-      port        = "443"
-      protocol    = "HTTPS"
-      host        = "#{host}"
-      path        = "/#{path}"
-      query       = "#{query}"
-      status_code = "HTTP_301"
+  # Preserve the existing port-80 listener when enabling TLS.
+  dynamic "default_action" {
+    for_each = var.acm_certificate_arn == "" ? [1] : []
+    content {
+      type             = "forward"
+      target_group_arn = aws_lb_target_group.frontend[0].arn
     }
   }
 
+  dynamic "default_action" {
+    for_each = var.acm_certificate_arn != "" ? [1] : []
+    content {
+      type = "redirect"
+
+      redirect {
+        port        = "443"
+        protocol    = "HTTPS"
+        host        = var.alb_domain_name
+        path        = "/#{path}"
+        query       = "#{query}"
+        status_code = "HTTP_301"
+      }
+    }
+  }
+
+  # Create the TLS listener before switching HTTP to a redirect.
+  depends_on = [aws_lb_listener.https]
+
   tags = merge(local.global_tags, {
-    Name = "${local.name}-http-redirect-listener"
+    Name = "${local.name}-http-listener"
   })
 }
 
@@ -134,6 +143,13 @@ resource "aws_lb_listener" "https" {
   protocol          = "HTTPS"
   certificate_arn   = var.acm_certificate_arn
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+
+  lifecycle {
+    precondition {
+      condition     = startswith(var.acm_certificate_arn, "arn:aws:acm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:certificate/")
+      error_message = "The HTTPS certificate must belong to the selected AWS account and ALB region."
+    }
+  }
 
   default_action {
     type             = "forward"

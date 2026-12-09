@@ -86,16 +86,16 @@ def analyze(canonical: dict, legacy_states: dict, read_live):
     active_vpc = canonical_vpc(canonical)
     errors: list[str] = []
     notices: list[str] = []
-    checked: set[tuple[str, str]] = set()
+    checked: set[tuple[str, str, str]] = set()
 
     for state_key, state in legacy_states.items():
         for kind, address, attrs in objects(state):
             if kind not in RESOURCE_TYPES:
                 continue
             name = display_name(kind, attrs)
-            if not name or (kind, name) in checked:
+            if not name or (state_key, kind, name) in checked:
                 continue
-            checked.add((kind, name))
+            checked.add((state_key, kind, name))
             actual = read_live(kind, name)
             if actual is None:
                 notices.append(f"STALE: {state_key} {kind}.{address} ({name}) no longer exists")
@@ -160,7 +160,7 @@ def live_lookup(region: str):
             data = aws("rds", "describe-db-instances", "--db-instance-identifier",
                        name, *common, allow_missing=True)
             items = data.get("DBInstances", []) if data else []
-            return {"id": items[0]["DBInstanceIdentifier"],
+            return {"id": items[0]["DbiResourceId"],
                     "vpc": (items[0].get("DBSubnetGroup") or {}).get("VpcId")} if items else None
         if kind == "aws_db_subnet_group":
             data = aws("rds", "describe-db-subnet-groups", "--db-subnet-group-name",

@@ -68,7 +68,8 @@ services:
       ZABBIX_URL: http://zabbix-web:8080/api_jsonrpc.php
       ZABBIX_WEB_CHECK_URL: http://zabbix-web:8080/
       GRAFANA_HEALTH_CHECK_URL: http://grafana:3000/api/health
-      ZABBIX_PASSWORD: local-zabbix-bootstrap-only
+      ZABBIX_PASSWORD: local-zabbix-bootstrap-only-credential-32-plus
+      ZABBIX_PASSWORD_MODE: fresh
       MONITOR_CLOUDWATCH: "false"
     command: ["python", "/opt/nova/bootstrap.py"]
     volumes:

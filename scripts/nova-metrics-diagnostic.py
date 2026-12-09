@@ -12,8 +12,11 @@ import json
 import subprocess
 import sys
 
-REGION = "us-east-1"
-EXPECTED_ACCOUNT = "996560371158"
+from nova_config import load_config
+
+CONFIG = load_config()
+REGION = CONFIG["AWS_REGION"]
+EXPECTED_ACCOUNT = CONFIG["EXPECTED_AWS_ACCOUNT_ID"]
 CLUSTER = "cloudstart-dev-cluster"
 BASE = "cloudstart-dev"
 METRICS = [

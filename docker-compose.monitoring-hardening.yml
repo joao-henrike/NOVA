@@ -1,0 +1,60 @@
+# Candidate only: never use as an AWS task-definition substitute.
+# Named volumes preserve image-provided configuration via Docker copy-up.
+services:
+  zabbix-server:
+    image: nova-ci-zabbix-server-readonly:local
+    build:
+      context: .
+      dockerfile: monitoring/Dockerfile.readonly
+      target: zabbix-server
+    read_only: true
+    volumes:
+      - hardening_server_etc:/etc/zabbix
+      - hardening_server_runtime:/run/zabbix
+      - hardening_server_tmp:/tmp
+      - hardening_server_data:/var/lib/zabbix
+  zabbix-web:
+    image: nova-ci-zabbix-web-readonly:local
+    build:
+      context: .
+      dockerfile: monitoring/Dockerfile.readonly
+      target: zabbix-web
+    read_only: true
+    volumes:
+      - hardening_web_etc:/etc/zabbix
+      - hardening_web_nginx_etc:/etc/nginx
+      - hardening_web_nginx_data:/var/lib/nginx
+      - hardening_web_php_sessions:/var/lib/php/session
+      - hardening_web_runtime:/run
+      - hardening_web_tmp:/tmp
+  grafana:
+    image: nova-ci-grafana-readonly:local
+    build:
+      context: .
+      dockerfile: monitoring/Dockerfile.readonly
+      target: grafana
+    read_only: true
+    environment:
+      GF_LOG_MODE: console
+    volumes:
+      - hardening_grafana_tmp:/tmp
+  monitoring-bootstrap:
+    read_only: true
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - hardening_bootstrap_tmp:/tmp
+
+volumes:
+  hardening_server_etc:
+  hardening_server_runtime:
+  hardening_server_tmp:
+  hardening_server_data:
+  hardening_web_etc:
+  hardening_web_nginx_etc:
+  hardening_web_nginx_data:
+  hardening_web_php_sessions:
+  hardening_web_runtime:
+  hardening_web_tmp:
+  hardening_grafana_tmp:
+  hardening_bootstrap_tmp:

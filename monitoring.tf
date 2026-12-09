@@ -87,21 +87,31 @@ resource "aws_db_instance" "monitoring" {
   storage_type          = "gp3"
   storage_encrypted     = true
 
-  multi_az               = false
+  multi_az               = var.environment != "dev" && var.monitoring_db_multi_az
   publicly_accessible    = false
   db_subnet_group_name   = aws_db_subnet_group.monitoring.name
   vpc_security_group_ids = [aws_security_group.monitoring_db.id]
 
-  backup_retention_period    = var.monitoring_db_backup_retention_period
+  backup_retention_period    = var.environment == "dev" ? var.monitoring_db_backup_retention_period : max(7, var.monitoring_db_backup_retention_period)
   backup_window              = "04:00-05:00"
   maintenance_window         = "sun:05:00-sun:06:00"
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
 
-  deletion_protection = var.rds_deletion_protection
-  skip_final_snapshot = var.environment != "prod"
+  enabled_cloudwatch_logs_exports = var.observability_rds_logs ? ["postgresql", "upgrade"] : []
+  depends_on                      = [aws_cloudwatch_log_group.observability]
 
-  final_snapshot_identifier = var.environment == "prod" ? "${local.name}-monitoring-final" : null
+  lifecycle {
+    precondition {
+      condition     = var.environment == "dev"
+      error_message = "This root is bound to the development backend. Use a separately reviewed non-development root and state before provisioning staging or production."
+    }
+  }
+
+  deletion_protection = var.environment != "dev" || var.rds_deletion_protection
+  skip_final_snapshot = var.environment == "dev"
+
+  final_snapshot_identifier = var.environment != "dev" ? "${local.name}-monitoring-final" : null
 
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-db"
@@ -123,8 +133,8 @@ resource "aws_secretsmanager_secret" "grafana_admin" {
 # Keep DB and encryption credentials stable across administrator password changes.
 resource "terraform_data" "grafana_storage_keys" {
   input = {
-    database_password = sha256("NOVA-GRAFANA-DB:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
-    encryption_key    = sha256("NOVA-GRAFANA-KEY:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
+    database_password = var.grafana_independent_storage_initialization ? var.grafana_initial_database_password : sha256("NOVA-GRAFANA-DB:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
+    encryption_key    = var.grafana_independent_storage_initialization ? var.grafana_initial_encryption_key : sha256("NOVA-GRAFANA-KEY:${var.grafana_admin_password == null ? "" : var.grafana_admin_password}")
   }
 
   lifecycle {
@@ -133,20 +143,102 @@ resource "terraform_data" "grafana_storage_keys" {
       condition     = var.grafana_admin_password != null
       error_message = "Set a stable Grafana administrator password before creating monitoring storage."
     }
+
+    precondition {
+      condition = !var.grafana_independent_storage_initialization || (
+        var.environment == "dev" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+        try(length(var.grafana_initial_database_password) >= 32, false) &&
+        try(length(var.grafana_initial_encryption_key) >= 32, false) &&
+        var.grafana_initial_database_password != var.grafana_initial_encryption_key &&
+        var.grafana_initial_database_password != var.grafana_admin_password &&
+        var.grafana_initial_encryption_key != var.grafana_admin_password
+      )
+      error_message = "Independent storage initialization requires distinct private credentials and a separate sandbox account."
+    }
+  }
+}
+
+# Preserve the new independent Zabbix API password once initialized. Never
+# silently switch an initialized deployment back to the legacy derivation.
+resource "terraform_data" "zabbix_api_password" {
+  count = (
+    var.grafana_independent_storage_initialization ||
+    var.zabbix_api_password_mode != "disabled"
+  ) ? 1 : 0
+  input = var.zabbix_initial_api_password
+
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [input]
+    precondition {
+      condition = (
+        var.environment == "dev" &&
+        var.zabbix_api_password_mode != "disabled" &&
+        try(length(var.zabbix_initial_api_password) >= 32, false) &&
+        var.zabbix_initial_api_password != var.grafana_admin_password &&
+        var.zabbix_initial_api_password != var.grafana_initial_database_password &&
+        var.zabbix_initial_api_password != var.grafana_initial_encryption_key &&
+        (
+          var.zabbix_api_password_mode == "fresh" ? (
+            can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+            var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+            var.zabbix_legacy_api_password == null
+            ) : var.zabbix_api_password_mode == "legacy" ? (
+            var.zabbix_legacy_rotation_approved &&
+            try(length(var.zabbix_legacy_api_password) >= 12, false) &&
+            var.zabbix_legacy_api_password != var.zabbix_initial_api_password
+            ) : var.zabbix_api_password_mode == "steady" ? (
+            var.zabbix_legacy_api_password == null
+          ) : false
+        )
+      )
+      error_message = "Zabbix password setup requires explicit fresh, legacy-migration or steady mode with distinct protected credentials."
+    }
   }
 }
 
 resource "aws_secretsmanager_secret_version" "grafana_admin" {
   secret_id = aws_secretsmanager_secret.grafana_admin.id
-  secret_string = jsonencode({
-    password          = var.grafana_admin_password
-    database_password = terraform_data.grafana_storage_keys.output.database_password
-    encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
-  })
+  secret_string = jsonencode(merge(
+    {
+      password          = var.grafana_admin_password
+      database_password = terraform_data.grafana_storage_keys.output.database_password
+      encryption_key    = terraform_data.grafana_storage_keys.output.encryption_key
+    },
+    var.zabbix_api_password_mode != "disabled" ? {
+      zabbix_password = terraform_data.zabbix_api_password[0].output
+    } : {},
+    var.zabbix_api_password_mode == "legacy" ? {
+      zabbix_legacy_password = var.zabbix_legacy_api_password
+    } : {}
+  ))
+
+  lifecycle {
+    precondition {
+      condition = !var.grafana_independent_storage_initialization || (
+        terraform_data.grafana_storage_keys.output.database_password == var.grafana_initial_database_password &&
+        terraform_data.grafana_storage_keys.output.encryption_key == var.grafana_initial_encryption_key &&
+        try(terraform_data.zabbix_api_password[0].output == var.zabbix_initial_api_password, false)
+      )
+      error_message = "Existing persisted Grafana keys differ; a reviewed data migration is required, not reinitialization."
+    }
+
+    precondition {
+      condition = (
+        var.zabbix_api_password_mode == "disabled" ||
+        try(terraform_data.zabbix_api_password[0].output == var.zabbix_initial_api_password, false)
+      )
+      error_message = "Persisted Zabbix API credential differs; use an explicit migration, never silently reinitialize it."
+    }
+  }
 }
 
 resource "aws_lb_target_group" "grafana" {
   count = var.enable_public_alb ? 1 : 0
+
+  load_balancing_cross_zone_enabled = "true"
 
   name        = substr("${local.name}-grafana-tg", 0, 32)
   port        = var.grafana_container_port
@@ -350,6 +442,36 @@ resource "aws_s3_object" "monitoring_dashboards" {
   depends_on   = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
 }
 
+# Candidate mount paths match the isolated Docker runtime test and wrapper images.
+locals {
+  monitoring_readonly_mounts = {
+    zabbix-server = {
+      etc     = "/etc/zabbix"
+      runtime = "/run/zabbix"
+      tmp     = "/tmp"
+      data    = "/var/lib/zabbix"
+    }
+    zabbix-web = {
+      etc          = "/etc/zabbix"
+      nginx-etc    = "/etc/nginx"
+      tls          = "/etc/ssl/nginx"
+      nginx-data   = "/var/lib/nginx"
+      php-sessions = "/var/lib/php/session"
+      runtime      = "/run"
+      tmp          = "/tmp"
+    }
+    grafana = {
+      data = "/var/lib/grafana"
+      tmp  = "/tmp"
+    }
+  }
+  monitoring_readonly_volumes = merge([
+    for container, paths in local.monitoring_readonly_mounts : {
+      for name, path in paths : "${container}-${name}" => path
+    }
+  ]...)
+}
+
 resource "aws_ecs_task_definition" "monitoring" {
   family                   = "${local.name}-monitoring"
   network_mode             = "awsvpc"
@@ -359,6 +481,76 @@ resource "aws_ecs_task_definition" "monitoring" {
   execution_role_arn       = aws_iam_role.ecs_monitoring_execution.arn
   task_role_arn            = aws_iam_role.ecs_monitoring_task.arn
 
+  volume {
+    name = "grafana-db-init-tmp"
+  }
+
+  volume {
+    name = "monitoring-bootstrap-tmp"
+  }
+
+  dynamic "volume" {
+    for_each = var.monitoring_clients_verify_rds_tls ? [1] : []
+    content {
+      name = "monitoring-rds-trust"
+    }
+  }
+
+  dynamic "volume" {
+    for_each = var.monitoring_readonly_candidate ? local.monitoring_readonly_volumes : {}
+    content {
+      name = volume.key
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = !var.monitoring_clients_verify_rds_tls || (
+        var.monitoring_db_init_verify_rds_tls &&
+        var.monitoring_readonly_candidate
+      )
+      error_message = "Monitoring client TLS requires verified database initialization and reviewed read-only sandbox images."
+    }
+
+    precondition {
+      condition = !var.monitoring_db_init_verify_rds_tls || (
+        var.environment == "dev" &&
+        var.aws_region == "us-east-1" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+        length(var.rds_ca_bundle_pem) > 0 &&
+        length(var.rds_ca_bundle_pem) <= 16384 &&
+        can(regex("^[0-9a-f]{64}$", var.rds_ca_bundle_sha256)) &&
+        sha256(var.rds_ca_bundle_pem) == var.rds_ca_bundle_sha256
+      )
+      error_message = "Monitoring database init TLS requires a distinct dev sandbox and reviewed regional CA bundle."
+    }
+
+    precondition {
+      condition = !var.monitoring_readonly_candidate || (
+        var.environment == "dev" &&
+        can(regex("^[0-9]{12}$", var.monitoring_protected_account_id)) &&
+        var.monitoring_protected_account_id != data.aws_caller_identity.current.account_id &&
+        var.monitoring_readonly_repositories &&
+        alltrue([
+          for component, image in {
+            zabbix-server = var.zabbix_server_image
+            zabbix-web    = var.zabbix_web_image
+            grafana       = var.grafana_image
+          } :
+          startswith(image, try("${aws_ecr_repository.monitoring_readonly[component].repository_url}@", "INVALID@")) &&
+          can(regex("@sha256:[0-9a-f]{64}$", image))
+        ])
+      )
+      error_message = "Read-only candidate requires a distinct protected account ID, dev sandbox and reviewed same-account ECR wrapper image digests."
+    }
+
+    precondition {
+      condition     = var.zabbix_api_password_mode != "disabled"
+      error_message = "Monitoring task deployment requires an explicit independent Zabbix API credential mode; disabled legacy derivation is no longer supported."
+    }
+  }
+
   container_definitions = jsonencode([
     {
       name      = "zabbix-server"
@@ -366,6 +558,19 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 512
       memory    = 1024
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = concat(var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["zabbix-server"] : {
+          sourceVolume  = "zabbix-server-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+        ] : [], var.monitoring_clients_verify_rds_tls ? [{
+          sourceVolume  = "monitoring-rds-trust"
+          containerPath = "/nova-rds-trust"
+          readOnly      = true
+      }] : [])
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -385,7 +590,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         }
       ]
 
-      environment = [
+      environment = concat([
         {
           name  = "DB_SERVER_HOST"
           value = aws_db_instance.monitoring.address
@@ -406,7 +611,17 @@ resource "aws_ecs_task_definition" "monitoring" {
           name  = "ZBX_SERVER_NAME"
           value = "${local.name}-zabbix"
         }
-      ]
+        ], var.monitoring_clients_verify_rds_tls ? [
+        { name = "PGSSLMODE", value = "verify-full" },
+        { name = "PGSSLROOTCERT", value = "/nova-rds-trust/rds-ca.pem" },
+        { name = "ZBX_DBTLSCONNECT", value = "verify_full" },
+        { name = "ZBX_DBTLSCAFILE", value = "/nova-rds-trust/rds-ca.pem" }
+      ] : [])
+
+      dependsOn = var.monitoring_clients_verify_rds_tls ? [{
+        containerName = "grafana-db-init"
+        condition     = "SUCCESS"
+      }] : []
 
       secrets = [
         {
@@ -421,6 +636,19 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 256
       memory    = 512
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = concat(var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["zabbix-web"] : {
+          sourceVolume  = "zabbix-web-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+        ] : [], var.monitoring_clients_verify_rds_tls ? [{
+          sourceVolume  = "monitoring-rds-trust"
+          containerPath = "/nova-rds-trust"
+          readOnly      = true
+      }] : [])
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -440,7 +668,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         }
       ]
 
-      environment = [
+      environment = concat([
         {
           name  = "ZBX_SERVER_HOST"
           value = "127.0.0.1"
@@ -469,7 +697,18 @@ resource "aws_ecs_task_definition" "monitoring" {
           name  = "ZBX_SERVER_NAME"
           value = "${local.name}-zabbix"
         }
-      ]
+        ], var.monitoring_clients_verify_rds_tls ? [
+        { name = "PGSSLMODE", value = "verify-full" },
+        { name = "PGSSLROOTCERT", value = "/nova-rds-trust/rds-ca.pem" },
+        { name = "ZBX_DB_ENCRYPTION", value = "true" },
+        { name = "ZBX_DB_VERIFY_HOST", value = "true" },
+        { name = "ZBX_DB_CA_FILE", value = "/nova-rds-trust/rds-ca.pem" }
+      ] : [])
+
+      dependsOn = var.monitoring_clients_verify_rds_tls ? [{
+        containerName = "grafana-db-init"
+        condition     = "SUCCESS"
+      }] : []
 
       secrets = [
         {
@@ -496,9 +735,30 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 0
       memory    = 128
 
+      readonlyRootFilesystem = true
+      mountPoints = concat([{
+        sourceVolume  = "grafana-db-init-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+        }], var.monitoring_clients_verify_rds_tls ? [{
+        sourceVolume  = "monitoring-rds-trust"
+        containerPath = "/nova-rds-trust"
+        readOnly      = false
+      }] : [])
+
       entryPoint = ["/bin/sh", "-ec"]
       command = [<<-SCRIPT
-        export PGSSLMODE=require
+        export PGSSLMODE=require PSQL_HISTORY=/dev/null
+        if [ "$NOVA_MONITORING_DB_VERIFY_TLS" = "true" ]; then
+          umask 077
+          printf '%s' "$NOVA_RDS_CA_BUNDLE" > /tmp/nova-monitoring-rds-ca.pem
+          actual_sha=$(sha256sum /tmp/nova-monitoring-rds-ca.pem | cut -d ' ' -f 1)
+          if [ "$actual_sha" != "$NOVA_RDS_CA_SHA256" ]; then
+            echo "NOVA monitoring RDS CA integrity check failed" >&2
+            exit 1
+          fi
+          export PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/nova-monitoring-rds-ca.pem
+        fi
         for i in $(seq 1 60); do
           if psql -X -Atqc 'SELECT 1' >/dev/null 2>&1; then break; fi
           sleep 5
@@ -511,6 +771,11 @@ resource "aws_ecs_task_definition" "monitoring" {
         SELECT 'CREATE DATABASE nova_grafana OWNER nova_grafana' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'nova_grafana') \gexec
         REVOKE CONNECT ON DATABASE nova_grafana FROM PUBLIC;
         SQL
+        if [ "$NOVA_MONITORING_CLIENTS_VERIFY_TLS" = "true" ]; then
+          test "$PGSSLMODE" = verify-full
+          cp "$PGSSLROOTCERT" /nova-rds-trust/rds-ca.pem
+          chmod 0444 /nova-rds-trust/rds-ca.pem
+        fi
         echo "NOVA Grafana PostgreSQL initialized"
       SCRIPT
       ]
@@ -523,12 +788,17 @@ resource "aws_ecs_task_definition" "monitoring" {
           "awslogs-stream-prefix" = "grafana-db-init"
         }
       }
-      environment = [
+      environment = concat([
         { name = "PGHOST", value = aws_db_instance.monitoring.address },
         { name = "PGPORT", value = tostring(aws_db_instance.monitoring.port) },
         { name = "PGDATABASE", value = var.monitoring_db_name },
-        { name = "PGUSER", value = var.monitoring_db_username }
-      ]
+        { name = "PGUSER", value = var.monitoring_db_username },
+        { name = "NOVA_MONITORING_DB_VERIFY_TLS", value = tostring(var.monitoring_db_init_verify_rds_tls) },
+        { name = "NOVA_MONITORING_CLIENTS_VERIFY_TLS", value = tostring(var.monitoring_clients_verify_rds_tls) }
+        ], var.monitoring_db_init_verify_rds_tls ? [
+        { name = "NOVA_RDS_CA_BUNDLE", value = var.rds_ca_bundle_pem },
+        { name = "NOVA_RDS_CA_SHA256", value = var.rds_ca_bundle_sha256 }
+      ] : [])
       secrets = [
         { name = "PGPASSWORD", valueFrom = "${aws_db_instance.monitoring.master_user_secret[0].secret_arn}:password::" },
         { name = "GRAFANA_DB_PASSWORD", valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:database_password::" }
@@ -540,6 +810,19 @@ resource "aws_ecs_task_definition" "monitoring" {
       essential = true
       cpu       = 256
       memory    = 1024
+
+      readonlyRootFilesystem = var.monitoring_readonly_candidate
+      mountPoints = concat(var.monitoring_readonly_candidate ? [
+        for name, path in local.monitoring_readonly_mounts["grafana"] : {
+          sourceVolume  = "grafana-${name}"
+          containerPath = path
+          readOnly      = false
+        }
+        ] : [], var.monitoring_clients_verify_rds_tls ? [{
+          sourceVolume  = "monitoring-rds-trust"
+          containerPath = "/nova-rds-trust"
+          readOnly      = true
+      }] : [])
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -559,17 +842,22 @@ resource "aws_ecs_task_definition" "monitoring" {
         }
       ]
 
-      environment = [
+      environment = concat([
+        { name = "GF_LOG_MODE", value = "console" },
         { name = "GF_DATABASE_TYPE", value = "postgres" },
         { name = "GF_DATABASE_HOST", value = "${aws_db_instance.monitoring.address}:5432" },
         { name = "GF_DATABASE_NAME", value = "nova_grafana" },
         { name = "GF_DATABASE_USER", value = "nova_grafana" },
-        { name = "GF_DATABASE_SSL_MODE", value = "require" },
+        { name = "GF_DATABASE_SSL_MODE", value = var.monitoring_clients_verify_rds_tls ? "verify-full" : "require" },
         { name = "GF_DATABASE_MAX_OPEN_CONN", value = "15" },
         { name = "GF_DATABASE_MAX_IDLE_CONN", value = "5" },
         {
           name  = "GF_SERVER_ROOT_URL"
-          value = "%(protocol)s://%(domain)s/grafana/"
+          value = var.acm_certificate_arn != "" ? "https://${var.alb_domain_name}/grafana/" : "%(protocol)s://%(domain)s/grafana/"
+        },
+        {
+          name  = "GF_SECURITY_COOKIE_SECURE"
+          value = tostring(var.acm_certificate_arn != "")
         },
         {
           name  = "GF_SERVER_SERVE_FROM_SUB_PATH"
@@ -583,7 +871,9 @@ resource "aws_ecs_task_definition" "monitoring" {
           name  = "GF_USERS_ALLOW_SIGN_UP"
           value = "false"
         }
-      ]
+        ], var.monitoring_clients_verify_rds_tls ? [
+        { name = "GF_DATABASE_CA_CERT_PATH", value = "/nova-rds-trust/rds-ca.pem" }
+      ] : [])
 
       secrets = [
         {
@@ -621,6 +911,13 @@ resource "aws_ecs_task_definition" "monitoring" {
       cpu       = 0
       memory    = 512
 
+      readonlyRootFilesystem = true
+      mountPoints = [{
+        sourceVolume  = "monitoring-bootstrap-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+      }]
+
       restartPolicy = {
         enabled              = true
         restartAttemptPeriod = 60
@@ -641,13 +938,14 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
 
       environment = [
+        { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
         { name = "MONITOR_BOOTSTRAP_SCRIPT_B64", value = filebase64("${path.module}/monitoring/bootstrap.py") },
         { name = "NOVA_COLLECTOR_SCRIPT_B64", value = base64gzip(file("${path.module}/monitoring/collector.py")) },
         { name = "NOVA_ZABBIX_CATALOG_B64", value = base64gzip(jsonencode(local.nova_zabbix_catalog)) },
         { name = "NOVA_RESOURCE_VARS", value = jsonencode(local.nova_zabbix_resource_vars) },
         { name = "NOVA_DASHBOARD_BUCKET", value = aws_s3_bucket.monitoring_assets.id },
         { name = "NOVA_DASHBOARD_SHA256", value = aws_s3_object.monitoring_dashboards.source_hash },
-        { name = "NOVA_COLLECTION_SECONDS", value = "900" },
+        { name = "NOVA_COLLECTION_SECONDS", value = tostring(local.monitoring_collection_seconds) },
         { name = "GRAFANA_URL", value = "http://127.0.0.1:${var.grafana_container_port}/grafana" },
         { name = "ZABBIX_URL", value = "http://127.0.0.1:8080/api_jsonrpc.php" },
         { name = "ZABBIX_WEB_CHECK_URL", value = "http://127.0.0.1:8080/" },
@@ -657,12 +955,23 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "NOVA_CLUSTER", value = aws_ecs_cluster.this.name },
         { name = "NOVA_APPLICATION_DB", value = aws_db_instance.this.identifier },
         { name = "NOVA_MONITORING_DB", value = aws_db_instance.monitoring.identifier },
+        { name = "ZABBIX_PASSWORD_MODE", value = var.zabbix_api_password_mode }
       ]
 
-      secrets = [{
-        name      = "GRAFANA_PASSWORD"
-        valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:password::"
-      }]
+      secrets = concat(
+        [{
+          name      = "GRAFANA_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:password::"
+        }],
+        var.zabbix_api_password_mode != "disabled" ? [{
+          name      = "ZABBIX_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:zabbix_password::"
+        }] : [],
+        var.zabbix_api_password_mode == "legacy" ? [{
+          name      = "ZABBIX_LEGACY_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.grafana_admin.arn}:zabbix_legacy_password::"
+        }] : []
+      )
 
       dependsOn = [
         { containerName = "zabbix-web", condition = "HEALTHY" },
@@ -670,7 +979,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       ]
 
       healthCheck = {
-        command     = ["CMD-SHELL", "test -f /tmp/nova-monitoring-ready && test $(( $(date +%s) - $(cat /tmp/nova-monitoring-ready) )) -lt 1800"]
+        command     = ["CMD-SHELL", "test -f /tmp/nova-monitoring-ready && test $(( $(date +%s) - $(cat /tmp/nova-monitoring-ready) )) -lt ${local.monitoring_collection_seconds * 2}"]
         interval    = 30
         timeout     = 5
         retries     = 3
@@ -678,6 +987,8 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
     }
   ])
+
+  depends_on = [aws_secretsmanager_secret_version.grafana_admin]
 
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-task"

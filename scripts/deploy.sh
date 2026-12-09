@@ -4,14 +4,16 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-CONFIG_ENV="$ROOT_DIR/config/dev.env"
+# No automatic local apply. CI uses its own separately protected workflow.
+# Fail before creating secrets, pushing images, or bootstrapping state.
+[[ -t 0 && -t 1 ]] || { echo "Interactive terminal required for exact-plan approval; use release-review for plan-only." >&2; exit 2; }
+
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$CONFIG_ENV"
 TFVARS_FILE="$ROOT_DIR/config/dev.tfvars"
 SECRET_DIR="$ROOT_DIR/.deploy"
 SECRET_FILE="$SECRET_DIR/grafana-admin-password"
 TOOLS_BIN="$ROOT_DIR/.tools/bin"
-TF_DATA_DIR="/tmp/nova-terraform-data"
-TF_PLUGIN_CACHE_DIR="/tmp/nova-terraform-provider-cache"
-TF_CLI_CONFIG_FILE="/tmp/nova-terraformrc"
 
 [ -f "$CONFIG_ENV" ] || { echo "Missing $CONFIG_ENV" >&2; exit 1; }
 [ -f "$TFVARS_FILE" ] || { echo "Missing $TFVARS_FILE" >&2; exit 1; }
@@ -20,15 +22,10 @@ set -a
 # shellcheck disable=SC1090
 source "$CONFIG_ENV"
 set +a
+export AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
+[[ "$AWS_REGION" == "us-east-1" ]] || { echo "Only us-east-1 is supported by config/dev.tfvars" >&2; exit 1; }
 
 export PATH="$TOOLS_BIN:$PATH"
-export TF_DATA_DIR
-export TF_PLUGIN_CACHE_DIR
-export TF_CLI_CONFIG_FILE
-
-rm -rf "$TF_DATA_DIR" "$TF_PLUGIN_CACHE_DIR"
-mkdir -p "$TF_DATA_DIR" "$TF_PLUGIN_CACHE_DIR"
-printf 'plugin_cache_dir = "%s"\n' "$TF_PLUGIN_CACHE_DIR" > "$TF_CLI_CONFIG_FILE"
 
 log() { printf '\n==> %s\n' "$*"; }
 fatal() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -49,6 +46,20 @@ actual_account="$(aws sts get-caller-identity --query Account --output text)"
 [ "$actual_account" = "$EXPECTED_AWS_ACCOUNT_ID" ] || fatal "AWS account mismatch. Expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account."
 log "AWS account: $actual_account"
 log "AWS region : $AWS_REGION"
+# Prevent reuse of cached deployment material across accounts.
+bash "$ROOT_DIR/scripts/bind-deployment-scope.sh"
+# Serialize local deploys and infrastructure operations in this checkout.
+command -v flock >/dev/null 2>&1 || fatal "flock is required"
+exec 9>"$SECRET_DIR/infrastructure-ops.lock"
+flock -n 9 || fatal "Another local infrastructure operation is running"
+umask 077
+RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nova-deploy.XXXXXX")"
+trap 'rm -rf -- "$RUN_DIR"' EXIT
+export TF_DATA_DIR="$RUN_DIR/terraform-data"
+export TF_PLUGIN_CACHE_DIR="$RUN_DIR/provider-cache"
+export TF_CLI_CONFIG_FILE="$RUN_DIR/terraformrc"
+mkdir -p "$TF_DATA_DIR" "$TF_PLUGIN_CACHE_DIR"
+printf 'plugin_cache_dir = "%s"\n' "$TF_PLUGIN_CACHE_DIR" > "$TF_CLI_CONFIG_FILE"
 
 IMAGE_TAG="${DEPLOY_TAG:-$(git rev-parse --short=12 HEAD)}"
 [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || fatal "Invalid deployment image tag: $IMAGE_TAG."
@@ -121,17 +132,18 @@ source "$SECRET_DIR/backend-auth-secret-arn.env"
 [ -n "${BACKEND_AUTH_SECRET_ARN:-}" ] || fatal "Backend authentication secret ARN is missing."
 export TF_VAR_backend_auth_secret_arn="$BACKEND_AUTH_SECRET_ARN"
 
-APPLICATION_PLAN="/tmp/nova-application-$IMAGE_TAG.tfplan"
-APPLICATION_JSON="/tmp/nova-application-$IMAGE_TAG.json"
+APPLICATION_PLAN="$RUN_DIR/application-$IMAGE_TAG.tfplan"
+APPLICATION_JSON="$RUN_DIR/application-$IMAGE_TAG.json"
 state_file=""
 state_error=""
 frontend_repo=""
 backend_repo=""
 cleanup() {
-  local files=("$APPLICATION_PLAN" "$APPLICATION_JSON" "/tmp/nova-baseline-$IMAGE_TAG.tfplan" "/tmp/nova-baseline-$IMAGE_TAG.json")
+  local files=("$APPLICATION_PLAN" "$APPLICATION_JSON" "$RUN_DIR/baseline-$IMAGE_TAG.tfplan" "$RUN_DIR/baseline-$IMAGE_TAG.json")
   [ -z "${state_file:-}" ] || files+=("$state_file")
   [ -z "${state_error:-}" ] || files+=("$state_error")
   rm -f -- "${files[@]}"
+  rm -rf -- "$RUN_DIR"
   if [ "${KEEP_LOCAL_IMAGES:-0}" != "1" ]; then
     [ -n "${frontend_repo:-}" ] && docker image rm "$frontend_repo:$IMAGE_TAG" >/dev/null 2>&1 || true
     [ -n "${backend_repo:-}" ] && docker image rm "$backend_repo:$IMAGE_TAG" >/dev/null 2>&1 || true
@@ -139,8 +151,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-state_file="/tmp/nova-state-$IMAGE_TAG.txt"
-state_error="/tmp/nova-state-$IMAGE_TAG.err"
+state_file="$RUN_DIR/state-$IMAGE_TAG.txt"
+state_error="$RUN_DIR/state-$IMAGE_TAG.err"
 rm -f "$state_file" "$state_error"
 
 # A state containing network or ECR resources is not proof that the baseline
@@ -148,8 +160,8 @@ rm -f "$state_file" "$state_error"
 # Never use deploy_application=false to reconcile a state with application
 # services: doing so may alter active ECS service settings.
 reconcile_baseline() {
-  local baseline_plan="/tmp/nova-baseline-$IMAGE_TAG.tfplan"
-  local baseline_json="/tmp/nova-baseline-$IMAGE_TAG.json"
+  local baseline_plan="$RUN_DIR/baseline-$IMAGE_TAG.tfplan"
+  local baseline_json="$RUN_DIR/baseline-$IMAGE_TAG.json"
 
   log "Planning safe infrastructure baseline reconciliation (refresh enabled)"
   terraform plan \
@@ -168,6 +180,8 @@ reconcile_baseline() {
 
   if jq -e '[.resource_changes[]? | select(.mode == "managed")
     | select(.change.actions != ["no-op"])] | length > 0' "$baseline_json" >/dev/null; then
+    log "Review and approve the exact baseline plan"
+    python3 "$ROOT_DIR/scripts/release_plan_gate.py" baseline "$baseline_plan" "$baseline_json"
     log "Applying guarded infrastructure baseline reconciliation"
     terraform apply -input=false -auto-approve "$baseline_plan"
   else
@@ -250,6 +264,8 @@ terraform show -json "$APPLICATION_PLAN" > "$APPLICATION_JSON"
 # Application changes may replace ECS task definitions, but must not modify unrelated infrastructure.
 bash "$ROOT_DIR/scripts/check-application-plan.sh" "$APPLICATION_JSON"
 
+log "Review and approve the exact application plan"
+python3 "$ROOT_DIR/scripts/release_plan_gate.py" application "$APPLICATION_PLAN" "$APPLICATION_JSON"
 log "Registering application task revisions while keeping live service revisions unchanged"
 terraform apply -input=false -auto-approve "$APPLICATION_PLAN"
 
@@ -339,7 +355,7 @@ curl --fail --silent --show-error --retry 20 --retry-delay 5 "$base_url/api/heal
 curl --fail --silent --show-error --retry 20 --retry-delay 5 "$base_url/api/info" >/dev/null
 curl --fail --silent --show-error --retry 20 --retry-delay 5 "$base_url/api/health/db" >/dev/null
 
-status="$(curl --silent --output /tmp/nova-items.json --write-out '%{http_code}' "$base_url/api/items")"
+status="$(curl --silent --output "$RUN_DIR/items.json" --write-out '%{http_code}' "$base_url/api/items")"
 [ "$status" = "401" ] || fatal "Expected /api/items to return 401, got $status."
 
 curl --fail --silent --show-error --retry 20 --retry-delay 5 "$base_url/grafana/api/health" |
@@ -354,4 +370,4 @@ printf 'Image tag  : %s\n' "$IMAGE_TAG"
 printf 'ALB        : %s\n' "$base_url"
 printf 'Grafana    : %s\n' "$(terraform output -raw grafana_url)"
 printf 'State key  : %s\n' "$TF_STATE_KEY"
-printf '\nGrafana password is stored only at: %s\n' "$SECRET_FILE"
+printf '\nGrafana local password cache: %s (also managed in Secrets Manager; never share the value)\n' "$SECRET_FILE"

@@ -53,6 +53,30 @@ class PricingTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["count"],4)
         self.assertAlmostEqual(result["estimated_partial_monthly_usd"],4*730*.056)
 
+    def test_network_and_architecture_rates(self):
+        seen=[]
+        def fake(service, op, **kw):
+            fields={x["Field"]:x["Value"] for x in kw["filters"]}
+            usage=fields["usagetype"]
+            seen.append((service,usage))
+            self.assertNotIn("operatingSystem", fields)
+            unit="GB" if usage.endswith("-Bytes") else "LCU-Hrs" if usage.endswith("-LCUUsage") else "Hrs"
+            return {"PriceList":[sku("0.05",usage,unit,usage)]}
+        inv={"services":{"frontend":{"cpu_architecture":"ARM64","operating_system":"LINUX","running":2,"cpu_units_per_task":512,"memory_mb_per_task":1024},
+                         "backend":{"cpu_architecture":"ARM64","operating_system":"LINUX","running":2,"cpu_units_per_task":512,"memory_mb_per_task":1024}},
+             "nat":[{"state":"available"},{"state":"available"}],"alb":{"state":"active"}}
+        rates=p.get_rates(fake,inv)
+        self.assertEqual(rates["ecs.frontend"]["status"],"ok")
+        self.assertEqual(seen.count(("pricing","USE1-Fargate-ARM-vCPU-Hours:perCPU")),1, f"Observed exact SKU queries: {seen!r}")
+        result=p.scenario(rates,inv,hours=730)
+        self.assertEqual({x["name"] for x in result["items"]},{"ecs.frontend","ecs.backend","nat_hour","alb_hour"})
+        self.assertFalse(result["is_complete"])
+        self.assertIsNone(p.scenario({}, {})["estimated_partial_monthly_usd"])
+
+    def test_nonfinite_price_rejected(self):
+        self.assertEqual(p.unique_rate(lambda *a,**k:{"PriceList":[sku("NaN")]},
+                       "AmazonECS",{},r"Fargate",r"Hrs")["status"],"unavailable")
+
     def test_calculator_existing_read_only(self):
         operations=[]
         def fake(service,op,**kwargs):

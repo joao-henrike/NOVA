@@ -1,0 +1,11 @@
+[Unit]
+Description=NOVA scheduled operation (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.config/nova-ops/ops-scheduled.py %i --config %h/.config/nova-ops/config.json
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=13min

@@ -15,7 +15,7 @@ locals {
     CostCenter  = var.cost_center
   }
 
-  backend_auth_secret_keys = [
+  backend_auth_secret_keys = concat([
     "AUTH_JWT_SECRET_KEY",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
@@ -25,7 +25,7 @@ locals {
     "APPLE_KEY_ID",
     "APPLE_PRIVATE_KEY",
     "APPLE_REDIRECT_URI",
-  ]
+  ], var.enable_jwt_secondary_verification ? ["AUTH_JWT_SECONDARY_KEY", "AUTH_JWT_SECONDARY_UNTIL"] : [])
 
   azs = slice(
     data.aws_availability_zones.available.names,

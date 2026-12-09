@@ -5,7 +5,7 @@ Never produces a complete total when unit prices or billable dimensions are miss
 """
 import datetime as dt
 import json
-import os
+import math
 import re
 
 LOCATION = "US East (N. Virginia)"
@@ -43,7 +43,10 @@ def dimensions(product):
             begin=str(dim.get("beginRange","0"))
             # Tiered charges not modeled; first-tier-only prices must not become a full rate.
             if begin not in ("0","0.0","0.000000"): continue
-            yield {"price_usd":float(price),"unit":dim.get("unit",""),
+            amount = float(price)
+            if not math.isfinite(amount) or amount < 0:
+                raise ValueError("Invalid price dimension")
+            yield {"price_usd":amount,"unit":dim.get("unit",""),
                    "description":dim.get("description",""),
                    "sku":product.get("product",{}).get("sku"),
                    "usage_type":product.get("product",{}).get("attributes",{}).get("usagetype",""),
@@ -80,37 +83,40 @@ def rds_instance_rate(call, instance_class, multi_az):
 def get_rates(call, inventory):
     """Only prices with an unambiguous official rate are accepted."""
     rates={}
-    # Fargate standard Linux/x86_64: requires actual architecture before pricing.
-    for name,values in inventory.get("services",{}).items():
-        arch=values.get("cpu_architecture")
-        if arch not in ("X86_64","ARM64"):
-            rates["ecs."+name]={"status":"unavailable","reason":"CPU architecture not captured"}
+    cache = {}
+    hours_unit = r"^(Hrs|Hours|Hour)$"
+    def rate(service, usage, unit, **extra):
+        key = (service, usage, unit, tuple(sorted(extra.items())))
+        if key not in cache:
+            cache[key] = unique_rate(call, service,
+                dict(location=LOCATION, usagetype=usage, **extra),
+                "^" + re.escape(usage) + "$", unit)
+        return cache[key]
+
+    for name, values in inventory.get("services", {}).items():
+        arch = values.get("cpu_architecture")
+        if arch not in ("X86_64", "ARM64") or values.get("operating_system") != "LINUX":
+            rates["ecs." + name] = {"status": "unavailable", "reason": "Unsupported or unknown runtime platform"}
             continue
-        label="ARM" if arch=="ARM64" else "x86"
-        # Restrict the search to known us-east-1 Fargate usage types.
-        # Never substitute prices from another architecture or usage dimension.
-        base={"location":LOCATION,"operatingSystem":"Linux"}
-        vcpu=unique_rate(call,"AmazonECS",
-                         dict(base,usagetype="USE1-Fargate-vCPU-Hours:perCPU"),
-                         r"^USE1-Fargate-vCPU-Hours:perCPU$",r"^(Hrs|Hours|Hour)$")
-        memory=unique_rate(call,"AmazonECS",
-                           dict(base,usagetype="USE1-Fargate-GB-Hours"),
-                           r"^USE1-Fargate-GB-Hours$",r"^(Hrs|Hours|Hour)$")
-        # Architectural variants must be distinguished by attributes/SKU, not assumed.
-        if arch!="X86_64":
-            rates["ecs."+name]={"status":"unavailable","reason":"ARM64 needs architecture-specific SKU match"}
-        else:
-            rates["ecs."+name]={"status":"ok" if vcpu.get("status")=="ok" and memory.get("status")=="ok" else "partial",
-                                "arch":label,"vcpu":vcpu,"memory":memory}
-    for record in inventory.get("rds",[]):
-        rates["rds."+record["name"]]=rds_instance_rate(call,record.get("class"),record.get("multi_az",False))
-    # We intentionally do not infer NAT/ALB prices from a generic EC2 SKU.
-    rates["nat_hour"]={"status":"unavailable","reason":"NAT SKU/usage-type not uniquely validated"}
-    rates["alb_hour"]={"status":"unavailable","reason":"ALB SKU/LCU classification not uniquely validated"}
+        # Exact Linux standard usage types already distinguish Windows, Spot and ARM.
+        prefix = "USE1-Fargate-" + ("ARM-" if arch == "ARM64" else "")
+        vcpu = rate("AmazonECS", prefix + "vCPU-Hours:perCPU", r"^(Hrs|Hours|Hour|vCPU-Hrs|vCPU-Hours)$")
+        memory = rate("AmazonECS", prefix + "GB-Hours", r"^(Hrs|Hours|Hour|GB-Hrs|GB-Hours)$")
+        rates["ecs." + name] = {"status": "ok" if vcpu["status"] == memory["status"] == "ok" else "partial",
+                               "arch": arch, "vcpu": vcpu, "memory": memory}
+    for record in inventory.get("rds", []):
+        rates["rds." + record["name"]] = rds_instance_rate(call, record.get("class"), record.get("multi_az", False))
+    rates["nat_hour"] = rate("AmazonEC2", "USE1-NatGateway-Hours", hours_unit)
+    rates["nat_gb"] = rate("AmazonEC2", "USE1-NatGateway-Bytes", r"^(GB|GBytes)$")
+    # Operation differentiates application from other load balancer families.
+    rates["alb_hour"] = rate("AWSELB", "USE1-LoadBalancerUsage", hours_unit,
+                             operation="LoadBalancing:Application")
+    rates["alb_lcu"] = rate("AWSELB", "USE1-LCUUsage", r"^(LCU-Hrs|LCU-Hours|Hrs)$",
+                            operation="LoadBalancing:Application")
     return rates
 
 def scenario(rates, inventory, frontend_count=None, backend_count=None, hours=730):
-    """Scenario subtotal includes only verified ECS/RDS rates; unknown costs remain missing."""
+    """Scenario subtotal includes only verified rates and known quantities."""
     items=[]
     missing=[]
     services=inventory.get("services",{})
@@ -135,9 +141,20 @@ def scenario(rates, inventory, frontend_count=None, backend_count=None, hours=73
             items.append({"name":name,"count":1,"hourly_usd":round(unit,6),
                           "monthly_usd":round(unit*hours,4)})
         else:missing.append(name+": rate or operating state unavailable")
-    missing.extend(["NAT Gateway hourly/data processing","ALB hourly/LCU",
-                    "RDS storage/IOPS/backups","data transfer/IPv4","ECR/CloudWatch/S3/other"])
-    return {"hours_modeled":hours,"estimated_partial_monthly_usd":round(sum(i["monthly_usd"] for i in items),4),
+    for key, label, count in (
+        ("nat_hour", "NAT Gateway hours", sum(n.get("state") == "available" for n in inventory.get("nat", [])) if "nat" in inventory and all(n.get("state") == "available" for n in inventory["nat"]) else None),
+        ("alb_hour", "ALB hours", 1 if (inventory.get("alb") or {}).get("state") == "active" else None),
+    ):
+        entry = rates.get(key, {})
+        if count is None or entry.get("status") != "ok":
+            missing.append(label + ": quantity or rate unavailable")
+        else:
+            unit = entry["price_usd"]
+            items.append({"name": key, "count": count, "hourly_usd": round(count*unit, 6),
+                          "monthly_usd": round(count*unit*hours, 4)})
+    missing.extend(["NAT data processing volume", "ALB LCU consumption",
+                    "RDS storage/IOPS/backups", "data transfer/IPv4", "ECR/CloudWatch/S3/other"])
+    return {"hours_modeled":hours,"estimated_partial_monthly_usd":round(sum(i["monthly_usd"] for i in items),4) if items else None,
             "is_complete":False,"items":items,"unpriced_components":missing,
             "note":"Public on-demand prices only; not AWS bill, discounts, credits or full monthly total."}
 

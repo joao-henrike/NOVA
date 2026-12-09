@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import jwt
 from fastapi import HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
-from jwt.exceptions import InvalidTokenError
+from jwt.exceptions import InvalidSignatureError, InvalidTokenError
 
 from app.core.config import settings
 from app.models.user import User
@@ -28,6 +28,7 @@ def hash_refresh_token(token: str) -> str:
 
 def create_access_token(user_id: UUID, session_id: UUID) -> tuple[str, int]:
     secret = settings.require_auth_signing_key()
+    settings.auth_verification_secondary_key()
     now = datetime.now(UTC)
     expires_in = settings.auth_access_token_ttl_minutes * 60
 
@@ -48,27 +49,31 @@ def create_access_token(user_id: UUID, session_id: UUID) -> tuple[str, int]:
     )
 
 
+def _decode_with_key(token: str, key: str) -> dict:
+    return jwt.decode(
+        token,
+        key,
+        algorithms=["HS256"],
+        issuer=settings.auth_token_issuer,
+        audience=settings.auth_token_audience,
+        options={
+            "require": ["sub", "sid", "iss", "aud", "iat", "nbf", "exp", "jti"],
+        },
+    )
+
+
 def decode_access_token(token: str) -> tuple[UUID, UUID]:
     try:
-        payload = jwt.decode(
-            token,
-            settings.require_auth_signing_key(),
-            algorithms=["HS256"],
-            issuer=settings.auth_token_issuer,
-            audience=settings.auth_token_audience,
-            options={
-                "require": [
-                    "sub",
-                    "sid",
-                    "iss",
-                    "aud",
-                    "iat",
-                    "nbf",
-                    "exp",
-                    "jti",
-                ],
-            },
-        )
+        primary = settings.require_auth_signing_key()
+        secondary = settings.auth_verification_secondary_key()
+        try:
+            payload = _decode_with_key(token, primary)
+        except InvalidSignatureError:
+            if secondary is None:
+                raise
+            # No untrusted kid lookup or algorithm negotiation. Retry only a
+            # signature mismatch; never retry expired or invalid claims.
+            payload = _decode_with_key(token, secondary)
         subject = payload["sub"]
         session_id = payload["sid"]
         if not isinstance(subject, str) or not isinstance(session_id, str):

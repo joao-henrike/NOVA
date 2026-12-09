@@ -707,3 +707,255 @@ variable "enable_public_alb" {
     error_message = "The public ALB cannot be disabled while start_application_services is true."
   }
 }
+
+variable "db_multi_az" {
+  description = "Opt-in Multi-AZ for the future isolated non-development application database. Development remains single-AZ."
+  type        = bool
+  default     = true
+}
+
+variable "monitoring_db_multi_az" {
+  description = "Opt-in Multi-AZ for the future isolated non-development monitoring database. Development remains single-AZ."
+  type        = bool
+  default     = true
+}
+
+variable "monitoring_alarm_sns_topic_arn" {
+  description = "Optional existing authorized SNS topic for monitoring incident notifications. Empty disables notification delivery, not alarm evaluation."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.monitoring_alarm_sns_topic_arn == "" || can(regex("^arn:aws:sns:${var.aws_region}:[0-9]{12}:[A-Za-z0-9_-]+$", var.monitoring_alarm_sns_topic_arn))
+    error_message = "Use an existing SNS topic ARN in the selected region."
+  }
+}
+
+variable "finops_enable_budget" {
+  description = "Opt in to separately reviewed AWS Budgets configuration."
+  type        = bool
+  default     = false
+}
+
+variable "finops_monthly_budget_usd" {
+  description = "Explicitly approved monthly USD alert threshold, not a spending cap."
+  type        = number
+  default     = 0
+}
+
+variable "finops_budget_scope" {
+  description = "account-total for standalone/member billing scope, linked-account only after management-account filter compatibility review."
+  type        = string
+  default     = ""
+}
+
+variable "finops_budget_sns_topic_arn" {
+  description = "Existing same-account SNS topic with separately approved Budgets publish policy and confirmed subscription."
+  type        = string
+  default     = ""
+}
+
+variable "monitoring_readonly_candidate" {
+  description = "Opt in only in an isolated sandbox after reviewing wrapper image digests and Fargate mount compatibility. Existing monitoring stays unchanged by default."
+  type        = bool
+  default     = false
+}
+
+variable "monitoring_protected_account_id" {
+  description = "Explicit protected operational account ID; must differ from the selected sandbox account when testing read-only monitoring."
+  type        = string
+  default     = ""
+}
+
+variable "frontend_image_digest" {
+  description = "Optional reviewed immutable frontend image digest; overrides the legacy image tag."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.frontend_image_digest == "" || can(regex("^sha256:[0-9a-f]{64}$", var.frontend_image_digest))
+    error_message = "Use an exact sha256 image digest."
+  }
+}
+
+variable "backend_image_digest" {
+  description = "Optional reviewed immutable backend image digest for API, bootstrap and migration tasks."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.backend_image_digest == "" || can(regex("^sha256:[0-9a-f]{64}$", var.backend_image_digest))
+    error_message = "Use an exact sha256 image digest."
+  }
+}
+
+variable "monitoring_readonly_repositories" {
+  description = "Opt in to protected immutable repositories in a distinct sandbox; prepare before publishing wrapper images."
+  type        = bool
+  default     = false
+}
+
+variable "observability_cost_approved" {
+  description = "Explicit operator approval for optional telemetry costs; not a spending cap."
+  type        = bool
+  default     = false
+}
+
+variable "observability_alb_logs" {
+  description = "Enable traditional ALB access log delivery to dedicated SSE-S3 bucket."
+  type        = bool
+  default     = false
+}
+
+variable "observability_vpc_flow_logs" {
+  description = "Enable VPC ALL flow logs to KMS-encrypted CloudWatch Logs."
+  type        = bool
+  default     = false
+}
+
+variable "observability_rds_logs" {
+  description = "Enable PostgreSQL/upgrade log exports and basic RDS capacity alarms."
+  type        = bool
+  default     = false
+}
+
+variable "observability_alb_retention_days" {
+  description = "Retention of ALB log objects and noncurrent versions."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.observability_alb_retention_days >= 30 && var.observability_alb_retention_days <= 365 && floor(var.observability_alb_retention_days) == var.observability_alb_retention_days
+    error_message = "Choose 30 to 365 whole days."
+  }
+}
+
+variable "observability_cloudwatch_retention_days" {
+  description = "Retention for opt-in encrypted CloudWatch log groups; minimum one year for security policy compliance."
+  type        = number
+  default     = 365
+  validation {
+    condition     = contains([365, 400, 545, 731], var.observability_cloudwatch_retention_days)
+    error_message = "Choose a supported retention period of at least 365 days."
+  }
+}
+
+variable "observability_rds_connection_threshold" {
+  description = "Initial connection count alarm threshold, calibrate against actual database limits."
+  type        = number
+  default     = 80
+  validation {
+    condition     = var.observability_rds_connection_threshold >= 1 && var.observability_rds_connection_threshold <= 10000 && floor(var.observability_rds_connection_threshold) == var.observability_rds_connection_threshold
+    error_message = "Choose a positive whole connection threshold."
+  }
+}
+
+variable "enable_managed_notification_topics" {
+  description = "Prepare separate encrypted SNS topics without subscribers or implicit wiring."
+  type        = bool
+  default     = false
+}
+
+variable "enable_jwt_secondary_verification" {
+  description = "Inject secondary verification-only key and absolute Unix deadline from existing backend secret. Prepare both fields and deploy compatible code first."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_jwt_secondary_verification || var.backend_auth_secret_arn != ""
+    error_message = "JWT rollover requires the existing backend authentication secret."
+  }
+}
+
+variable "grafana_independent_storage_initialization" {
+  description = "Initialize independently generated storage credentials on a fresh isolated sandbox only. Existing storage keys must never be silently changed."
+  type        = bool
+  default     = false
+}
+
+variable "grafana_initial_database_password" {
+  description = "Independent initial Grafana database password; supply through a private file only."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "grafana_initial_encryption_key" {
+  description = "Independent initial Grafana encryption key; supply through a private file only."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "zabbix_initial_api_password" {
+  description = "Independent Zabbix Admin API password used by fresh, legacy-migration and steady monitoring modes; supply through a private input file."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "zabbix_api_password_mode" {
+  description = "Explicit monitoring credential lifecycle: fresh for a distinct empty sandbox, legacy for one approved current-to-new password migration, steady after legacy removal; disabled blocks monitoring task deployment."
+  type        = string
+  default     = "disabled"
+
+  validation {
+    condition     = contains(["disabled", "fresh", "legacy", "steady"], var.zabbix_api_password_mode)
+    error_message = "Choose disabled, fresh, legacy or steady Zabbix credential mode."
+  }
+}
+
+variable "zabbix_legacy_api_password" {
+  description = "Existing Zabbix Admin API password used only for the one-time legacy migration mode; remove after the new credential has been verified."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "zabbix_legacy_rotation_approved" {
+  description = "Explicit operator approval for the one-time current Admin password to independent password migration in the existing development environment."
+  type        = bool
+  default     = false
+}
+
+variable "backend_verify_rds_tls" {
+  description = "Opt in to PostgreSQL verify-full for backend, migration and database bootstrap with an independently reviewed regional CA and compatible image digest."
+  type        = bool
+  default     = false
+
+  validation {
+    condition = !var.backend_verify_rds_tls || (
+      var.environment == "dev" &&
+      var.aws_region == "us-east-1" &&
+      var.backend_image_digest != "" &&
+      length(var.rds_ca_bundle_pem) > 0 &&
+      length(var.rds_ca_bundle_pem) <= 16384 &&
+      can(regex("^[0-9a-f]{64}$", var.rds_ca_bundle_sha256)) &&
+      sha256(var.rds_ca_bundle_pem) == var.rds_ca_bundle_sha256
+    )
+    error_message = "Verified RDS TLS requires a reviewed image digest and exact regional CA bundle hash."
+  }
+}
+
+variable "rds_ca_bundle_pem" {
+  description = "Reviewed public regional RDS CA certificate bundle (not a private key)."
+  type        = string
+  default     = ""
+}
+
+variable "rds_ca_bundle_sha256" {
+  description = "Independently reviewed SHA-256 of the regional RDS CA bundle bytes."
+  type        = string
+  default     = ""
+}
+
+variable "monitoring_db_init_verify_rds_tls" {
+  description = "Sandbox-only candidate: authenticate the RDS hostname and regional CA in the Grafana PostgreSQL one-shot initializer."
+  type        = bool
+  default     = false
+}
+
+variable "monitoring_clients_verify_rds_tls" {
+  description = "Sandbox candidate for Grafana and both Zabbix database clients with a read-only reviewed CA volume."
+  type        = bool
+  default     = false
+}

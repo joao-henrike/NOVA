@@ -5,10 +5,128 @@ on:
     branches: [main, Joao]
     paths:
       - "finops/**"
+      - "*.tf"
+      - "monitoring/**"
+      - "scripts/*monitoring*"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/finops-unit-tests.yml"
+      - "ops/systemd/**"
+      - "monitoring_incidents.tf"
+      - "observability.tf"
+      - "notification_topics.tf"
+      - "rds.tf"
+      - "variables.tf"
+      - "scripts/nova_config.py"
+      - "scripts/configure-account.sh"
+      - "scripts/bind-deployment-scope.sh"
+      - "scripts/*ci-aws-config.sh"
+      - "scripts/*https*"
+      - "scripts/nova_state_recovery.py"
+      - "scripts/state_recovery_local.py"
+      - "scripts/state_recovery_native.py"
+      - "scripts/deploy.sh"
+      - "scripts/release_review.py"
+      - "scripts/publish_monitoring_images.py"
+      - "ecr.tf"
+      - "scripts/release_plan_gate.py"
+      - "scripts/infra-acceptance-readonly.sh"
+      - "docs/INFRA-ACCEPTANCE-MATRIX.md"
+      - "scripts/production_review.py"
+      - "scripts/disaster_recovery_review.py"
+      - "scripts/recovery_drill_review.py"
+      - "scripts/state_protection_review.py"
+      - "scripts/secret_rotation_review.py"
+      - "scripts/rotation_readiness.py"
+      - "scripts/recover-monitoring-auth.sh"
+      - "scripts/nova-monitoring-recovery.py"
+      - "scripts/monitoring-recovery-status.py"
+      - "scripts/provision-db-credentials.sh"
+      - "scripts/provision-backend-auth-secret.sh"
+      - "scripts/sandbox_acceptance.py"
+      - "scripts/nova-ops-infrastructure.sh"
+      - "scripts/ops_plan_guard.py"
+      - "scripts/ops_capacity.py"
+      - "scripts/snapshot-rds-before-destroy.sh"
+      - "scripts/rds_restore_review.py"
+      - "scripts/rds_restore_execute.py"
+      - "scripts/rds_restore_status.py"
+      - "scripts/rds_restore_sql_probe.py"
+      - "scripts/rds_restore_cleanup.py"
+      - "scripts/sandbox_rebuild_gate.py"
+      - "scripts/sns_delivery_review.py"
+      - "scripts/grafana_external_probe.py"
+      - "bootstrap/github-oidc/**"
+      - "scripts/bootstrap-github-oidc-role.sh"
+      - "scripts/check-cloud-state-ownership.py"
+      - "scripts/nova-healthcheck.sh"
+      - "ecs.tf"
+      - "monitoring.tf"
+      - "moved.tf"
+      - ".github/workflows/deploy-dev.yml"
+      - ".github/workflows/rebuild-dev.yml"
       - ".github/workflows/finops-unit-tests.yml"
   pull_request:
     paths:
       - "finops/**"
+      - "*.tf"
+      - "monitoring/**"
+      - "scripts/*monitoring*"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/finops-unit-tests.yml"
+      - "ops/systemd/**"
+      - "monitoring_incidents.tf"
+      - "observability.tf"
+      - "notification_topics.tf"
+      - "rds.tf"
+      - "variables.tf"
+      - "scripts/nova_config.py"
+      - "scripts/configure-account.sh"
+      - "scripts/bind-deployment-scope.sh"
+      - "scripts/*ci-aws-config.sh"
+      - "scripts/*https*"
+      - "scripts/nova_state_recovery.py"
+      - "scripts/state_recovery_local.py"
+      - "scripts/state_recovery_native.py"
+      - "scripts/deploy.sh"
+      - "scripts/release_review.py"
+      - "scripts/publish_monitoring_images.py"
+      - "ecr.tf"
+      - "scripts/release_plan_gate.py"
+      - "scripts/infra-acceptance-readonly.sh"
+      - "docs/INFRA-ACCEPTANCE-MATRIX.md"
+      - "scripts/production_review.py"
+      - "scripts/disaster_recovery_review.py"
+      - "scripts/recovery_drill_review.py"
+      - "scripts/state_protection_review.py"
+      - "scripts/secret_rotation_review.py"
+      - "scripts/rotation_readiness.py"
+      - "scripts/recover-monitoring-auth.sh"
+      - "scripts/nova-monitoring-recovery.py"
+      - "scripts/monitoring-recovery-status.py"
+      - "scripts/provision-db-credentials.sh"
+      - "scripts/provision-backend-auth-secret.sh"
+      - "scripts/sandbox_acceptance.py"
+      - "scripts/nova-ops-infrastructure.sh"
+      - "scripts/ops_plan_guard.py"
+      - "scripts/ops_capacity.py"
+      - "scripts/snapshot-rds-before-destroy.sh"
+      - "scripts/rds_restore_review.py"
+      - "scripts/rds_restore_execute.py"
+      - "scripts/rds_restore_status.py"
+      - "scripts/rds_restore_sql_probe.py"
+      - "scripts/rds_restore_cleanup.py"
+      - "scripts/sandbox_rebuild_gate.py"
+      - "scripts/sns_delivery_review.py"
+      - "scripts/grafana_external_probe.py"
+      - "bootstrap/github-oidc/**"
+      - "scripts/bootstrap-github-oidc-role.sh"
+      - "scripts/check-cloud-state-ownership.py"
+      - "scripts/nova-healthcheck.sh"
+      - "ecs.tf"
+      - "monitoring.tf"
+      - "moved.tf"
+      - ".github/workflows/deploy-dev.yml"
+      - ".github/workflows/rebuild-dev.yml"
       - ".github/workflows/finops-unit-tests.yml"
   workflow_dispatch:
 
@@ -32,3 +150,25 @@ jobs:
           bash -n finops/run.sh
       - name: Offline AWS API mock tests
         run: python3 -m unittest discover -s finops/tests -v
+      - name: CI AWS scope contract (offline)
+        run: bash scripts/test-ci-aws-config.sh
+      - name: HTTPS contracts (offline)
+        run: |
+          bash -n scripts/nova-healthcheck.sh
+          bash -n scripts/verify-public-https.sh
+          python3 -m unittest discover -s finops/tests -p 'test_https_contract.py' -v
+      - name: Legacy state recovery contracts (offline)
+        run: python3 scripts/test-cloud-state-ownership.py
+      - name: Operations shell syntax
+        run: |
+          bash -n scripts/nova-ops-infrastructure.sh
+          bash -n scripts/snapshot-rds-before-destroy.sh
+      - name: Secret provisioning syntax
+        run: |
+          bash -n scripts/provision-db-credentials.sh
+          bash -n scripts/provision-backend-auth-secret.sh
+          bash -n scripts/recover-monitoring-auth.sh
+      - name: Deployment integration syntax
+        run: |
+          bash -n scripts/deploy.sh
+          bash -n scripts/infra-acceptance-readonly.sh

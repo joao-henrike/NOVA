@@ -2,7 +2,7 @@
 
 Sistema independente, em Python/Bash, com Cost Explorer, CloudWatch, ECS, RDS, NAT, ALB, Logs, histórico SQLite, API e dashboard HTML local.
 
-**Escopo:** conta AWS `996560371158`, região `us-east-1`, projeto `cloudstart/dev`.
+**Escopo:** conta configurada em `config/dev.env` ou no arquivo local indicado por `NOVA_CONFIG_ENV`, região `us-east-1`, projeto `cloudstart/dev`. A identidade STS precisa corresponder à conta configurada. Não exporte chaves de acesso manualmente.
 
 ## Dados reais vs estimados
 
@@ -42,7 +42,7 @@ Exportação CSV:
 bash finops/run.sh export --days 90 --file "$HOME/nova-costs.csv"
 ```
 
-O histórico fica em `.deploy/finops/data.sqlite3`, pasta protegida por permissões Unix. Pode ser perdido se o ambiente CloudShell for descartado; copie-o com segurança ou planeje armazenamento durável.
+O histórico fica em `.deploy/finops/<account>/<region>/data.sqlite3`, pasta protegida por permissões Unix. Pode ser perdido se o ambiente CloudShell for descartado; copie-o com segurança ou planeje armazenamento durável.
 
 ## Permissões mínimas (somente leitura)
 
@@ -92,6 +92,32 @@ Ou: `export NOVA_FINOPS_CALCULATOR_ID=SEU_ID_EXISTENTE` e execute `pricing --for
 - A região da consulta de preços é `us-east-1`, com localização do produto `US East (N. Virginia)`.
 - São usados preços públicos sob demanda (quando um SKU exato e unidade são confirmados); valores sem correspondência são **indisponíveis**, nunca inventados. Os exemplos com 4 e 6 tarefas são **cenários parciais** de 730 horas por mês, não garantias de cobrança.
 - A Pricing Calculator API é um serviço distinto da Price List API. A integração consulta estimativas **já criadas**; **não cria** workloads automaticamente, evitando operações de escrita ou cobrança inesperada por estimativa.
-- Há custos **não cobertos**, entre eles NAT, ALB/LCU, RDS storage/IOPS, transferência de dados, logs, IPv4, ECR e outros. Portanto, nenhum subtotal desta ferramenta deve ser apresentado como custo total da aplicação.
+- Há custos **não cobertos**, entre eles volume NAT, consumo ALB/LCU, RDS storage/IOPS, transferência de dados, logs, IPv4, ECR e outros. Portanto, nenhum subtotal desta ferramenta deve ser apresentado como custo total da aplicação.
 - A comparação com Cost Explorer só faz sentido para períodos e escopos equivalentes. Uma projeção de 730 horas não equivale a uma fatura acumulada de 30 dias.
 - `pricing` usa cache no SQLite por 24 horas. `pricing --force` força atualização e pode gerar novas consultas às APIs; `collect` e `watch` continuam independentes.
+
+Histórico antigo sem metadados de conta não é adotado automaticamente: conserve o arquivo original e use o novo banco isolado. Totais sem linhas de faturamento são `null` (indisponíveis), não US$ 0. O dashboard HTML já representa `null` como indisponível.
+
+## INF-33 — revisão de orçamento e cobertura
+
+`bash finops/run.sh budget-review --name NOME_EXISTENTE --max-usd VALOR_APROVADO` verifica um orçamento mensal COST em USD e alertas ACTUAL/FORECASTED com destinatários configurados. Não cria orçamentos, não imprime destinatários e não comprova entrega. IAM adicional: budgets:ViewBudget (verificar autorização das APIs de descrição). Revise filtros e confirmação dos destinatários; orçamento não é limite rígido de gastos.
+
+Os preços Fargate Linux usam usage types exatos x86/ARM; NAT e ALB usam SKUs específicos por hora. As taxas de processamento NAT e LCU são consultadas, porém o subtotal não assume volume de tráfego. Preços são consultados ao vivo somente na fase AWS. Cache de faturamento respeita a janela consultada, respostas vazias preservam histórico, e previsão usa somente dias completos observados no mês corrente. Dados antigos continuam sujeitos a revisão; confira billing_status e billing_refreshed_at. Use diretório privado 0700 para SQLite e backup consistente em armazenamento autorizado; coleta gerenciada durável e notificações reais continuam pendentes.
+
+
+## Round 18 — Billing scope, durable host and budget alerts
+Cost Explorer queries now explicitly select LINKED_ACCOUNT for both totals and tagged costs. If the account type/permissions reject this filter, report unavailable instead of falling back to organization-wide totals. First successful scoped refresh archives prior unverified rows in cost_legacy_unverified; partial refreshes preserve rows for missing scope/day pairs, mark partial and expose coverage count. Neither cached totals nor coverage prove invoice finality. Historical forecast can still include older retained days; review freshness and missing-day status before acting. No CE calls executed in development.
+
+For an authorized persistent Linux host (not ephemeral CloudShell), provision a private 0700 directory on approved encrypted durable storage, set absolute NOVA_FINOPS_DB and NOVA_CONFIG_ENV, and invoke finops/collect-once.sh from a separately configured scheduler no more often than every 15 minutes. It locks locally and returns nonzero for partial/failing collection. Use instance/workload identity, not exported long-lived keys. No scheduler is installed or enabled here. Set the DB path per account/region; bind_account rejects mixing. The backup/verify-backup commands use SQLite online backup API, preserve original file, require an explicit account and a new private output directory, verify integrity and hash. Copy verified backup to authorized durable storage separately; do not copy WAL databases with plain cp or commit data. Example: bash finops/run.sh backup --account <account> --directory <new-private-path>. Use verify-backup with the same flags. Do not overwrite a running DB; recovery is separate.
+
+The optional Terraform finops_budget.tf creates a monthly COST budget with ACTUAL 50/80/100 and FORECASTED 100 percentage alerts through an existing approved SNS topic. Default disabled. Specify approved USD amount and explicit scope: account-total only after verifying actual account billing scope, or linked-account only after verifying management-account filter support (member accounts may reject this filter). The Terraform guard requires an existing same-account topic ARN; it does not create policy/subscribers or prove delivery. Confirm Budgets publish policy, subscription and billing scope first. AWS Budgets notifications can lag and are not a hard cap. No automatic restrictions or shutdown actions. Review prevent_destroy and dedicated plan; do not bypass normal CD guard. IAM/policy, price coverage, real alert delivery and scheduler execution remain unverified. References: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/budgets_budget and https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-sns-policy.html.
+
+
+## Persistent Linux user timers (opt-in)
+The versioned files in ops/systemd provide collection every 15 minutes, one verified SQLite backup daily, and an independent unauthenticated Grafana probe every 5 minutes. They are not installed by Terraform or by CI. On an approved durable Linux host (not CloudShell), use a dedicated unprivileged account with its own workload IAM identity, pinned clean checkout, and private 0700 data/backup/evidence directories outside the checkout. Copy ops-scheduled.py and config.example.json to ~/.config/nova-ops/ (config.json must be mode 0600). Replace every example value, including exact full release commit and absolute canonical paths; private account metadata must match the reviewed backend. Copy nova-ops@.service and the three .timer files to ~/.config/systemd/user/. Run systemctl --user daemon-reload, review the config, start each service manually and inspect the private *-latest.json before enabling timers with systemctl --user enable --now nova-ops-collect.timer nova-ops-backup.timer nova-ops-probe.timer. A user service requires an active user manager; an administrator must explicitly approve linger or a dedicated always-on host. The probe needs an independently located network for meaningful external evidence. No raw child output, credentials or billing records are sent to journald. PASS/PARTIAL/FAIL are retained as latest private evidence; failed setup may only appear in service status. The backup count ceiling is a safety stop, not retention automation; verify and archive backups independently before reviewed deletion. Costs of host, API requests and durable storage are not capped by timers. This is not a distributed lock, signed provenance, or notification delivery proof. No scheduler enabled in AWS.
+
+## SNS wiring review (no message sent)
+Run python3 scripts/sns_delivery_review.py --account ACCOUNT --topic ARN --kind budget --budget-name cloudstart-dev-monthly-cost, or --kind monitoring (add --no-alb for intentionally disabled public ALB). Reviews exact SNS topic owner and standard topic, actual alarm/budget targets, source-scoped resource policy statements and confirmed subscriptions without exposing endpoints. Requires read-only SNS GetTopicAttributes/ListSubscriptionsByTopic/GetSubscriptionAttributes, CloudWatch DescribeAlarms, Budgets view permissions as appropriate. Strict policy shape may reject legitimate alternate policies; KMS authorization needs separate review. Always returns partial exit 2 for completed review because delivery/effective IAM is not proven. No publish, subscribe or resource creation. Use independent approved end-to-end alarm and budget evidence before marking acceptance.
+
+## Optional managed SNS topics
+Set enable_managed_notification_topics=true and observability_cost_approved=true only in a separately approved plan. The output nova_notification_topic_arns lists two dedicated KMS-encrypted topics. Review KMS producer permission and topic policy, approve subscribers separately, confirm subscription, then supply the reviewed topic ARN to monitoring_alarm_sns_topic_arn or finops_budget_sns_topic_arn. No recipient or message content in Terraform. Do not enable both optional budget and new topic in one unreviewed plan. The current CD guard deliberately rejects these new resources. AWS references: https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-sns-policy.html and https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html. Real notification tests and costs pending.

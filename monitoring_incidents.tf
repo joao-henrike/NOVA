@@ -12,6 +12,8 @@ resource "aws_cloudwatch_metric_alarm" "grafana_no_healthy_target" {
   comparison_operator = "LessThanThreshold"
   threshold           = 1
   treat_missing_data  = "breaching"
+  alarm_actions       = local.monitoring_alarm_actions
+  ok_actions          = local.monitoring_alarm_actions
   dimensions = {
     LoadBalancer = aws_lb.this[0].arn_suffix
     TargetGroup  = aws_lb_target_group.grafana[0].arn_suffix
@@ -31,6 +33,8 @@ resource "aws_cloudwatch_metric_alarm" "monitoring_alb_503" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 1
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.monitoring_alarm_actions
+  ok_actions          = local.monitoring_alarm_actions
   dimensions = {
     LoadBalancer = aws_lb.this[0].arn_suffix
   }
@@ -107,4 +111,115 @@ resource "aws_cloudwatch_event_target" "monitoring_task_stopped" {
   target_id  = "MonitoringTaskStopLogs"
   arn        = aws_cloudwatch_log_group.monitoring_task_events.arn
   depends_on = [aws_cloudwatch_log_resource_policy.monitoring_task_events]
+}
+
+# Independent CloudWatch signals from structured collector logs, not Grafana.
+# Missing heartbeat alarms intentionally fire during shutdown until silenced by
+# the approved maintenance workflow. Never disable them automatically.
+locals {
+  # Shared with the deployed collector and health check. Keep 900 seconds
+  # until a cadence change is reviewed together with the plan contract.
+  monitoring_collection_seconds = 900
+
+  monitoring_alarm_actions = var.monitoring_alarm_sns_topic_arn == "" ? [] : [var.monitoring_alarm_sns_topic_arn]
+  monitoring_signal_filters = {
+    cycle = {
+      pattern = "{ $.event = \"nova_monitoring_cycle\" }"
+      metric  = "CollectorCycle"
+    }
+    failure = {
+      pattern = "{ ($.event = \"nova_monitoring_retry\") || ($.event = \"nova_monitoring_cycle\" && $.status = \"failed\") }"
+      metric  = "CollectorFailure"
+    }
+    partial = {
+      pattern = "{ $.event = \"nova_monitoring_cycle\" && $.status = \"degraded\" }"
+      metric  = "CollectorDegraded"
+    }
+    login = {
+      pattern = "\"password-auth.invalid\""
+      metric  = "GrafanaInvalidPassword"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "monitoring_signals" {
+  for_each       = local.monitoring_signal_filters
+  name           = "${local.name}-${each.key}"
+  log_group_name = aws_cloudwatch_log_group.monitoring.name
+  pattern        = each.value.pattern
+
+  metric_transformation {
+    name      = each.value.metric
+    namespace = "NOVA/${local.name}/Monitoring"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "collector_heartbeat_missing" {
+  alarm_name          = "${local.name}-collector-heartbeat-missing"
+  alarm_description   = "No completed collection cycle in two consecutive 15-minute windows; check ECS and CloudWatch logs."
+  namespace           = "NOVA/${local.name}/Monitoring"
+  metric_name         = "CollectorCycle"
+  statistic           = "Sum"
+  period              = local.monitoring_collection_seconds
+  evaluation_periods  = 2
+  datapoints_to_alarm = 2
+  threshold           = 1
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching"
+  alarm_actions       = local.monitoring_alarm_actions
+  ok_actions          = local.monitoring_alarm_actions
+
+  lifecycle {
+    precondition {
+      condition     = var.monitoring_alarm_sns_topic_arn == "" || startswith(var.monitoring_alarm_sns_topic_arn, "arn:aws:sns:${var.aws_region}:${data.aws_caller_identity.current.account_id}:")
+      error_message = "Monitoring notification topic must belong to the selected account."
+    }
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "collector_cycle_failure" {
+  alarm_name          = "${local.name}-collector-cycle-failure"
+  alarm_description   = "Repeated collector failures; does not imply Grafana is down."
+  namespace           = "NOVA/${local.name}/Monitoring"
+  metric_name         = "CollectorFailure"
+  statistic           = "Sum"
+  period              = local.monitoring_collection_seconds
+  evaluation_periods  = 3
+  datapoints_to_alarm = 2
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.monitoring_alarm_actions
+  ok_actions          = local.monitoring_alarm_actions
+}
+
+resource "aws_cloudwatch_metric_alarm" "grafana_login_failures" {
+  alarm_name          = "${local.name}-grafana-invalid-password"
+  alarm_description   = "Repeated invalid Grafana passwords; investigate authentication separately from service health."
+  namespace           = "NOVA/${local.name}/Monitoring"
+  metric_name         = "GrafanaInvalidPassword"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  threshold           = 5
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.monitoring_alarm_actions
+}
+
+resource "aws_cloudwatch_metric_alarm" "collector_degraded_coverage" {
+  alarm_name          = "${local.name}-collector-degraded-coverage"
+  alarm_description   = "Coverage degraded in three collection windows; inspect missing/stale counters. Sparse metrics may be expected."
+  namespace           = "NOVA/${local.name}/Monitoring"
+  metric_name         = "CollectorDegraded"
+  statistic           = "Sum"
+  period              = local.monitoring_collection_seconds
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  # Informational alarm only until expected sparse-series baselines are reviewed.
 }

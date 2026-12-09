@@ -1,6 +1,15 @@
 resource "aws_s3_bucket" "terraform_state" {
   bucket = var.state_bucket_name
 
+  lifecycle {
+    prevent_destroy = true
+
+    precondition {
+      condition     = var.state_kms_key_arn == ""
+      error_message = "KMS migration requires a separately reviewed backend, key policy and restore test. This bootstrap preserves the existing AES256 encryption."
+    }
+  }
+
   tags = {
     Name = var.state_bucket_name
   }
@@ -104,7 +113,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "terraform_state" {
     }
 
     noncurrent_version_expiration {
-      noncurrent_days = 30
+      noncurrent_days = var.state_noncurrent_retention_days
     }
 
     abort_incomplete_multipart_upload {

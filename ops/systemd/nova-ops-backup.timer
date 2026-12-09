@@ -1,0 +1,11 @@
+[Unit]
+Description=NOVA backup schedule
+
+[Timer]
+OnCalendar=*-*-* 03:10:00
+Persistent=true
+RandomizedDelaySec=120s
+Unit=nova-ops@backup.service
+
+[Install]
+WantedBy=timers.target

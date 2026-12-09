@@ -1,4 +1,9 @@
 locals {
+  frontend_release_image = var.frontend_image_digest == "" ? "${aws_ecr_repository.frontend.repository_url}:${var.frontend_image_tag}" : "${aws_ecr_repository.frontend.repository_url}@${var.frontend_image_digest}"
+  backend_release_image  = var.backend_image_digest == "" ? "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}" : "${aws_ecr_repository.backend.repository_url}@${var.backend_image_digest}"
+}
+
+locals {
   application_services_enabled = var.deploy_application && var.start_application_services
   frontend_desired_count       = local.application_services_enabled ? var.frontend_desired_task_count : 0
   frontend_min_count           = local.application_services_enabled ? var.frontend_min_task_count : 0
@@ -6,6 +11,16 @@ locals {
   backend_min_count            = local.application_services_enabled ? var.backend_min_task_count : 0
 }
 
+
+# Public CA trust material, never a password or private key. Exact hash is
+# reviewed independently before opt-in.
+locals {
+  backend_rds_tls_environment = var.backend_verify_rds_tls ? [
+    { name = "DB_RDS_VERIFY_FULL", value = "true" },
+    { name = "DB_RDS_CA_BUNDLE", value = var.rds_ca_bundle_pem },
+    { name = "DB_RDS_CA_SHA256", value = var.rds_ca_bundle_sha256 },
+  ] : []
+}
 
 resource "aws_ecs_task_definition" "frontend" {
   family                   = "${local.name}-frontend"
@@ -19,7 +34,7 @@ resource "aws_ecs_task_definition" "frontend" {
   container_definitions = jsonencode([
     {
       name      = var.frontend_container_name
-      image     = "${aws_ecr_repository.frontend.repository_url}:${var.frontend_image_tag}"
+      image     = local.frontend_release_image
       essential = true
       cpu       = var.frontend_task_cpu
       memory    = var.frontend_task_memory
@@ -98,7 +113,7 @@ resource "aws_ecs_task_definition" "backend" {
   container_definitions = jsonencode([
     {
       name      = var.backend_container_name
-      image     = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+      image     = local.backend_release_image
       essential = true
       cpu       = var.backend_task_cpu
       memory    = var.backend_task_memory
@@ -121,7 +136,7 @@ resource "aws_ecs_task_definition" "backend" {
         }
       ]
 
-      environment = [
+      environment = concat([
         {
           name  = "APP_ENV"
           value = var.environment
@@ -146,7 +161,7 @@ resource "aws_ecs_task_definition" "backend" {
           name  = "AUTH_COOKIE_SECURE"
           value = tostring(var.environment == "prod" || var.acm_certificate_arn != "")
         }
-      ]
+      ], local.backend_rds_tls_environment)
 
       secrets = concat(
         var.deploy_application ? [
@@ -228,7 +243,7 @@ resource "aws_ecs_task_definition" "db_bootstrap" {
   container_definitions = jsonencode([
     {
       name      = "db-bootstrap"
-      image     = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+      image     = local.backend_release_image
       essential = true
       command   = ["python", "-m", "app.db.bootstrap_roles"]
 
@@ -241,14 +256,14 @@ resource "aws_ecs_task_definition" "db_bootstrap" {
         }
       }
 
-      environment = [
+      environment = concat([
         { name = "DB_HOST", value = aws_db_instance.this.address },
         { name = "DB_PORT", value = tostring(aws_db_instance.this.port) },
         { name = "DB_NAME", value = var.db_name },
         { name = "DB_ADMIN_USER", value = var.db_username },
         { name = "DB_RUNTIME_USER", value = var.db_runtime_username },
         { name = "DB_MIGRATOR_USER", value = var.db_migrator_username },
-      ]
+      ], local.backend_rds_tls_environment)
 
       secrets = concat(
         [
@@ -303,7 +318,7 @@ resource "aws_ecs_task_definition" "db_migration" {
   container_definitions = jsonencode([
     {
       name      = "db-migration"
-      image     = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+      image     = local.backend_release_image
       essential = true
       command   = ["alembic", "upgrade", "head"]
 
@@ -316,13 +331,13 @@ resource "aws_ecs_task_definition" "db_migration" {
         }
       }
 
-      environment = [
+      environment = concat([
         { name = "APP_ENV", value = var.environment },
         { name = "DB_HOST", value = aws_db_instance.this.address },
         { name = "DB_PORT", value = tostring(aws_db_instance.this.port) },
         { name = "DB_NAME", value = var.db_name },
         { name = "DB_USER", value = var.db_migrator_username },
-      ]
+      ], local.backend_rds_tls_environment)
 
       secrets = var.db_migrator_secret_arn == "" ? [] : [
         {

@@ -3,8 +3,13 @@
 set -Eeuo pipefail
 [[ $# -eq 1 && -r "$1" ]] || { echo "Usage: $0 plan.json" >&2; exit 2; }
 plan="$1"
-jq -e '(.resource_changes | type == "array") and
-  all(.resource_changes[]; (.address | type == "string") and (.change.actions | type == "array"))' "$plan" >/dev/null ||
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+jq -e '(.errored != true) and (.complete != false) and
+  (.resource_changes | type == "array") and
+  all(.resource_changes[]; (.address | type == "string") and
+    (.mode == "managed" or .mode == "data") and
+    (.change.actions | type == "array" and length > 0)) and
+  ([.resource_changes[].address] | length == (unique | length))' "$plan" >/dev/null ||
   { echo "Invalid Terraform plan JSON." >&2; exit 1; }
 allowed='^aws_(ecs_task_definition\.(frontend|backend|db_bootstrap|db_migration|monitoring)|ecs_service\.(frontend|backend|monitoring)|appautoscaling_target\.(frontend|backend)|iam_role\.(ecs_backend_execution|ecs_migration_execution|ecs_db_bootstrap_execution)|iam_role_policy\.(ecs_execution|ecs_backend_execution|ecs_migration_execution|ecs_db_bootstrap_execution|ecs_monitoring_execution|ecs_monitoring_metrics)|security_group\.database_tasks|vpc_security_group_egress_rule\.(frontend_ecr_https|database_tasks_https|database_tasks_to_rds)|vpc_security_group_ingress_rule\.rds_from_database_tasks|cloudwatch_log_group\.(frontend|backend|db_bootstrap|db_migration|monitoring))$'
 task_def='^aws_ecs_task_definition\.(frontend|backend|db_bootstrap|db_migration|monitoring)$'
@@ -34,7 +39,11 @@ same_grafana_secret() {
 bad=0
 while IFS=$'\t' read -r address actions; do
   [[ -n "$address" ]] || continue
-  if [[ "$address" =~ $monitoring_create && "$actions" == "create" ]]; then
+  if [[ "$address" =~ ^aws_cloudwatch_log_metric_filter\.monitoring_signals\[ || "$address" =~ ^aws_cloudwatch_metric_alarm\.(collector_heartbeat_missing|collector_cycle_failure|grafana_login_failures|collector_degraded_coverage)$ || "$address" == 'aws_lb_target_group.grafana[0]' ]]; then
+    if ! python3 "$ROOT_DIR/scripts/check-monitoring-signal-plan.py" "$plan" "$address"; then
+      bad=1
+    fi
+  elif [[ "$address" =~ $monitoring_create && "$actions" == "create" ]]; then
     printf 'ALLOWED: reviewed monitoring resource %s\n' "$address"
   elif [[ "$address" =~ $monitoring_update && "$actions" == "update" ]]; then
     printf 'ALLOWED: monitoring configuration update %s\n' "$address"

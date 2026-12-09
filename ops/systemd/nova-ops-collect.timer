@@ -1,0 +1,11 @@
+[Unit]
+Description=NOVA collect schedule
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Persistent=true
+RandomizedDelaySec=30s
+Unit=nova-ops@collect.service
+
+[Install]
+WantedBy=timers.target

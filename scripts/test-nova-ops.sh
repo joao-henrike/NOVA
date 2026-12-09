@@ -9,13 +9,15 @@ mkdir -p "$TEMP_DIR/repo/scripts" "$TEMP_DIR/repo/config" "$TEMP_DIR/mock-bin"
 cp "$ROOT_DIR/scripts/nova-ops.sh" "$TEMP_DIR/repo/scripts/nova-ops.sh"
 cp "$ROOT_DIR/config/dev.tfvars" "$TEMP_DIR/repo/config/dev.tfvars"
 cp "$ROOT_DIR/config/dev.env" "$TEMP_DIR/repo/config/dev.env"
+unset NOVA_CONFIG_ENV NOVA_EXPECTED_ACCOUNT_ID NOVA_AWS_REGION
+export NOVA_OPS_TEST_ACCOUNT="$(awk -F= '$1=="EXPECTED_AWS_ACCOUNT_ID" {print $2}' "$TEMP_DIR/repo/config/dev.env")"
 
 cat > "$TEMP_DIR/mock-bin/aws" <<'MOCK_AWS'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 printf '%s\n' "$*" >> "$NOVA_OPS_TEST_LOG"
 case "$*" in
-  *"sts get-caller-identity"*) printf '760396521507\n' ;;
+  *"sts get-caller-identity"*) printf '%s\n' "$NOVA_OPS_TEST_ACCOUNT" ;;
   *"application-autoscaling register-scalable-target"*) printf '{}\n' ;;
   *"ecs update-service"*) printf '{}\n' ;;
   *"ecs describe-services"*) printf '0\n' ;;
@@ -28,6 +30,18 @@ chmod +x "$TEMP_DIR/mock-bin/aws"
 
 # The full-infrastructure controller is syntax-checked and statically guarded without AWS access.
 bash -n "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
+for function in start_database_for_resume wait_for_database_available start_all_workloads shutdown resume; do
+  grep -qx "$function() {" "$ROOT_DIR/scripts/nova-ops-infrastructure.sh" || {
+    printf 'FAIL: missing lifecycle function %s\n' "$function" >&2; exit 1;
+  }
+done
+for stage in shutdown resume-network resume-services; do
+  grep -Fq "release_plan_gate.py\" $stage " "$ROOT_DIR/scripts/nova-ops-infrastructure.sh" || {
+    printf 'FAIL: missing exact plan approval for %s\n' "$stage" >&2; exit 1;
+  }
+done
+grep -Fq 'create_and_review_plan resume-network' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
+grep -Fq 'create_and_review_plan resume-services' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
 grep -q 'enable_nat_gateways=$nat' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
 grep -q 'enable_public_alb=$alb' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"
 grep -q 'SHUTDOWN ' "$ROOT_DIR/scripts/nova-ops-infrastructure.sh"

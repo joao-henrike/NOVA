@@ -11,7 +11,7 @@ This folder contains local setup, validation, deployment, state-bootstrap, secre
 | Script | Purpose | Side effects |
 | --- | --- | --- |
 | `bootstrap-local.sh` | Installs the repository-pinned local toolchain and Python virtual environment. | Local files under `.tools/` and `.venv/`; no AWS resources. |
-| `terraform-validate.sh` | Runs root, bootstrap and GitHub OIDC Terraform validation in temporary isolated workspaces, copying the monitoring bootstrap Python source referenced by `filebase64()`. | Temporary files only; no live AWS provisioning. The same check runs in CI. |
+| `terraform-validate.sh` | Runs root, bootstrap and GitHub OIDC Terraform validation in temporary isolated workspaces, copying the monitoring Python sources (bootstrap, Collector and TLS materializer) referenced by Terraform. | Temporary files only; no live AWS provisioning. The same check runs in CI. |
 | `doctor.sh` | Checks local branch/tool availability. | Read-only local checks. |
 | `terraform-validate.sh` | Runs root/bootstrap Terraform validation in an isolated temporary workspace. | Temporary files only; no Terraform apply. |
 | `wait-for-postgres.sh` | Waits for the local Compose PostgreSQL service. | Reads Compose health/logs; does not create AWS resources. |
@@ -68,7 +68,7 @@ set +a
 aws sts get-caller-identity
 ```
 
-Confirm the account is `760396521507` and the region is the intended development region. Never copy access keys or secret values into this folder or tracked files.
+Confirm the account matches the selected account metadata and the region is the intended development region. Never copy access keys or secret values into this folder or tracked files.
 
 ## Destructive teardown
 

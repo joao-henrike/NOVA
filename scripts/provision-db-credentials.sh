@@ -3,7 +3,8 @@ set -euo pipefail
 umask 077
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CONFIG_ENV="$ROOT_DIR/config/dev.env"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$ROOT_DIR/config/dev.env}"
+export NOVA_CONFIG_ENV="$CONFIG_ENV"
 SECRET_DIR="$ROOT_DIR/.deploy"
 ARN_ENV_FILE="$SECRET_DIR/db-secret-arns.env"
 
@@ -30,12 +31,14 @@ command -v python3 >/dev/null 2>&1 || {
   exit 1
 }
 
-actual_account="$(aws sts get-caller-identity --query Account --output text)"
+[[ "$AWS_REGION" == us-east-1 && "$EXPECTED_AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || exit 2
+actual_account="$(aws sts get-caller-identity --region "$AWS_REGION" --query Account --output text)"
 if [ "$actual_account" != "$EXPECTED_AWS_ACCOUNT_ID" ]; then
   echo "AWS account mismatch: expected $EXPECTED_AWS_ACCOUNT_ID, got $actual_account." >&2
   exit 1
 fi
 
+bash "$ROOT_DIR/scripts/bind-deployment-scope.sh"
 mkdir -p "$SECRET_DIR"
 chmod 700 "$SECRET_DIR"
 
@@ -81,7 +84,7 @@ ensure_password_secret() {
     --query ARN \
     --output text 2>"$error_file")"; then
     case "$arn" in
-      "arn:aws:secretsmanager:$AWS_REGION:$actual_account:secret:"*) ;;
+      "arn:aws:secretsmanager:$AWS_REGION:$actual_account:secret:$name-"??????) ;;
       *)
         echo "AWS returned an unexpected Secrets Manager ARN for $name." >&2
         return 1
@@ -147,7 +150,7 @@ ensure_password_secret() {
   fi
 
   case "$arn" in
-    arn:*:secretsmanager:"$AWS_REGION":????????????:secret:*) ;;
+    "arn:aws:secretsmanager:$AWS_REGION:$actual_account:secret:$name-"??????) ;;
     *)
       echo "AWS returned an unexpected Secrets Manager ARN for $name." >&2
       exit 1

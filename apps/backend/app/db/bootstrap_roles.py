@@ -13,6 +13,8 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from app.core.config import Settings
+
 _ROLE_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 
 
@@ -555,6 +557,7 @@ def main() -> None:
     if admin_user in {runtime_role, migrator_role}:
         raise RuntimeError("The RDS master identity cannot be an application role.")
 
+    tls = {"sslmode": os.getenv("DB_SSLMODE", "prefer"), **Settings().rds_tls_options()}
     conninfo = make_conninfo(
         host=host,
         port=port,
@@ -563,7 +566,7 @@ def main() -> None:
         password=admin_password,
         connect_timeout=10,
         application_name="cloudstart-db-role-bootstrap",
-        sslmode=os.getenv("DB_SSLMODE", "prefer"),
+        **tls,
     )
 
     with psycopg.connect(conninfo) as connection:
