@@ -66,7 +66,7 @@ resource "aws_kms_key" "monitoring_task_events" {
             "kms:EncryptionContext:aws:logs:arn" = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/events/${local.name}/monitoring-task-stops"
           }
         }
-      }
+      },
       {
         Sid       = "AllowCloudWatchAlarmsForFrontendSNS"
         Effect    = "Allow"
