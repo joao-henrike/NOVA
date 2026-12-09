@@ -21,7 +21,7 @@ locals {
     collector_server      = { source = "collector", target = "zabbix-server", port = 10051 }
     web_server            = { source = "zabbix-web", target = "zabbix-server", port = 10051 }
     server_web_health     = { source = "zabbix-server", target = "zabbix-web", port = 8080 }
-    server_grafana_health = { source = "zabbix-server", target = "grafana", port = 3000 }
+    server_grafana_health = { source = "zabbix-server", target = "grafana", port = var.grafana_container_port }
   }
 }
 

@@ -88,7 +88,7 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
     def test_grafana_ingress_is_fronted_by_mtls_nginx_proxy(self):
         self.assertIn("ssl_verify_client on;", self.tf)
         self.assertIn("ssl_client_certificate", self.tf)
-        self.assertIn("proxy_pass http://127.0.0.1:3000/grafana/;", self.tf)
+        self.assertIn("proxy_pass http://127.0.0.1:${var.grafana_container_port}/grafana/;", self.tf)
         self.assertIn("grafana-mtls-proxy", self.tf)
         self.assertIn('containerPort = 8443', self.tf)
 

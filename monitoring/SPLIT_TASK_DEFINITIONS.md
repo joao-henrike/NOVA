@@ -30,7 +30,7 @@ O Collector usa uma imagem AWS Lambda Python 3.12 fixada por digest para disponi
 - Datasource Grafana → API Zabbix Web: TCP 8443 com certificado cliente próprio.
 - Collector → trapper Zabbix: TCP 10051 com certificado cliente.
 - Frontend Zabbix Web → Zabbix Server: TCP 10051 com sua identidade cliente.
-- Somente health checks do Zabbix Server: HTTP TCP 8080 para Zabbix Web e HTTP TCP 3000 para Grafana. Essas duas rotas só aceitam o security group do Zabbix Server; não expõem nenhuma dessas portas ao Collector nem ao ALB. O ALB público, quando habilitado, alcança apenas o listener HTTP do Grafana na porta configurada.
+- Somente health checks do Zabbix Server: HTTP TCP 8080 para Zabbix Web e HTTP na `grafana_container_port` para Grafana (padrão 3000). Essas duas rotas só aceitam o security group do Zabbix Server; não expõem nenhuma dessas portas ao Collector nem ao ALB. O ALB público, quando habilitado, alcança apenas o listener HTTP do Grafana na porta configurada.
 
 O próprio listener HTTP do Grafana OSS não é configurado para aceitar mTLS de entrada. O sidecar Nginx termina mTLS na porta 8443 e encaminha somente para o listener loopback do Grafana. O Collector usa esse proxy para a API Grafana; o ALB público, se habilitado, envia o tráfego de navegador ao listener HTTP normal do Grafana.
 

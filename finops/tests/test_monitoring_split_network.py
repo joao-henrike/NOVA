@@ -23,7 +23,7 @@ class MonitoringSplitNetworkTests(unittest.TestCase):
         self.assertNotIn('resource "aws_service_discovery_instance"', self.tf)
 
     def test_network_edges_have_only_reviewed_ports(self):
-        edges = set(re.findall(r'source = "([^"]+)", target = "([^"]+)", port = (\d+)', self.tf))
+        edges = set(re.findall(r'source = "([^"]+)", target = "([^"]+)", port = ([\w.]+)', self.tf))
         self.assertEqual(edges, {
             ("collector", "grafana", "8443"),
             ("collector", "zabbix-web", "8443"),
@@ -31,12 +31,12 @@ class MonitoringSplitNetworkTests(unittest.TestCase):
             ("collector", "zabbix-server", "10051"),
             ("zabbix-web", "zabbix-server", "10051"),
             ("zabbix-server", "zabbix-web", "8080"),
-            ("zabbix-server", "grafana", "3000"),
+            ("zabbix-server", "grafana", "var.grafana_container_port"),
         })
         self.assertEqual(self.tf.count('cidr_ipv4         = "0.0.0.0/0"'), 1)
         self.assertNotIn("port = 80 }", self.tf)
         self.assertIn("port = 8080", self.tf)
-        self.assertIn("port = 3000", self.tf)
+        self.assertIn("port = var.grafana_container_port", self.tf)
         self.assertIn("referenced_security_group_id = aws_security_group.monitoring_split[each.value.source].id", self.tf)
 
     def test_collector_has_no_database_access(self):

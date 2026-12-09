@@ -125,7 +125,7 @@ locals {
       ssl_protocols TLSv1.2 TLSv1.3;
 
       location /grafana/ {
-        proxy_pass http://127.0.0.1:3000/grafana/;
+        proxy_pass http://127.0.0.1:${var.grafana_container_port}/grafana/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

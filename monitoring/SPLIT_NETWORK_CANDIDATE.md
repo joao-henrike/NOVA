@@ -14,7 +14,7 @@ Enable `monitoring_private_discovery_candidate` and `monitoring_split_network_ca
 | collector | zabbix-server | 10051 | Zabbix trapper sender with client certificate |
 | zabbix-web | zabbix-server | 10051 | Zabbix frontend-to-server TLS with client certificate |
 | zabbix-server | zabbix-web | 8080 | HTTP health probe only |
-| zabbix-server | grafana | 3000 | HTTP health probe only |
+| zabbix-server | grafana | `grafana_container_port` (default 3000) | HTTP health probe only |
 
 The two HTTP health-probe routes are restricted to the Zabbix Server security group. They are not opened to the Collector or the public ALB. The public ALB security group, when `enable_public_alb` is true, is allowed to reach only Grafana's configured HTTP port; this candidate does not attach an ALB target group or change public listeners. The Grafana mTLS proxy listener on 8443 is private and is not exposed by the ALB rule.
 
