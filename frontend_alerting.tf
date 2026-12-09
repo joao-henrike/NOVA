@@ -1,10 +1,10 @@
 # Independent frontend availability notification path.
 # The ALB metric detects zero healthy Nginx targets even while the application is down.
+# Reuse the existing monitoring CMK so CloudWatch can publish encrypted alert messages without creating another key.
 resource "aws_sns_topic" "frontend_alerts" {
   name              = "${local.name}-frontend-alerts"
   kms_master_key_id = aws_kms_key.monitoring_task_events.arn
-  # Reuse the existing monitoring CMK so CloudWatch can publish encrypted alert messages without creating another key.
-  tags              = merge(local.global_tags, { Component = "frontend-alerting" })
+  tags = merge(local.global_tags, { Component = "frontend-alerting" })
 }
 
 resource "aws_sns_topic_policy" "frontend_alerts" {
