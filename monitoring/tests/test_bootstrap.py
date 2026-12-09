@@ -1,6 +1,8 @@
 """Contract tests for the monitoring-only bootstrap; no live API or AWS calls."""
 from __future__ import annotations
 
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -262,6 +264,76 @@ class MonitoringTests(unittest.TestCase):
         with patch.object(z, "login", side_effect=bootstrap.MonitoringError("denied")):
             with self.assertRaisesRegex(bootstrap.MonitoringError, "steady mode"):
                 z.authenticate("valid-length-password-987012345678901234567890")
+
+    def test_grafana_zabbix_tls_disabled_preserves_loopback_default(self):
+        self.assertIsNone(bootstrap.grafana_zabbix_tls_config({}))
+
+    def test_grafana_zabbix_mtls_rejects_http_downgrade_before_reading_secrets(self):
+        with self.assertRaisesRegex(bootstrap.MonitoringError, "HTTPS"):
+            bootstrap.grafana_zabbix_tls_config({
+                "NOVA_GRAFANA_ZABBIX_TLS_MODE": "mtls",
+                "GRAFANA_ZABBIX_URL": "http://zabbix-web.monitoring.internal:8080/api_jsonrpc.php",
+            })
+
+    def test_grafana_zabbix_mtls_requires_private_dns(self):
+        with self.assertRaisesRegex(bootstrap.MonitoringError, "private .internal"):
+            bootstrap.grafana_zabbix_tls_config({
+                "NOVA_GRAFANA_ZABBIX_TLS_MODE": "mtls",
+                "GRAFANA_ZABBIX_URL": "https://zabbix.example.com/api_jsonrpc.php",
+            })
+
+    def test_grafana_zabbix_mtls_material_is_loaded_and_key_is_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ca = root / "ca.pem"
+            cert = root / "client.pem"
+            key = root / "client.key"
+            ca.write_text("-----BEGIN CERTIFICATE-----\nsynthetic-ca\n-----END CERTIFICATE-----\n")
+            cert.write_text("-----BEGIN CERTIFICATE-----\nsynthetic-client\n-----END CERTIFICATE-----\n")
+            key.write_text("-----BEGIN PRIVATE KEY-----\nsynthetic-key\n-----END PRIVATE KEY-----\n")
+            key.chmod(0o600)
+            env = {
+                "NOVA_GRAFANA_ZABBIX_TLS_MODE": "mtls",
+                "GRAFANA_ZABBIX_URL": "https://zabbix-web.monitoring.internal:8443/api_jsonrpc.php",
+                "NOVA_GRAFANA_ZABBIX_CA_FILE": str(ca),
+                "NOVA_GRAFANA_ZABBIX_CLIENT_CERT_FILE": str(cert),
+                "NOVA_GRAFANA_ZABBIX_CLIENT_KEY_FILE": str(key),
+            }
+            result = bootstrap.grafana_zabbix_tls_config(env)
+            self.assertTrue(result["tlsAuth"])
+            self.assertTrue(result["tlsAuthWithCACert"])
+            self.assertFalse(result["tlsSkipVerify"])
+            self.assertEqual(result["tlsCACert"], ca.read_text())
+            self.assertEqual(result["tlsClientCert"], cert.read_text())
+            self.assertEqual(result["tlsClientKey"], key.read_text())
+
+            key.chmod(0o644)
+            with self.assertRaisesRegex(bootstrap.MonitoringError, "key"):
+                bootstrap.grafana_zabbix_tls_config(env)
+
+    def test_grafana_configure_persists_mtls_in_secure_json_data(self):
+        grafana = bootstrap.Grafana("http://grafana:3000", "admin-password")
+        actions = []
+        def fake_call(path, method="GET", data=None):
+            actions.append((path, method, data))
+            return {"status": "ok"}
+        grafana.call = fake_call
+        tls = {
+            "tlsCACert": "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----",
+            "tlsClientCert": "-----BEGIN CERTIFICATE-----\nclient\n-----END CERTIFICATE-----",
+            "tlsClientKey": "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
+        }
+        grafana.configure(
+            "https://zabbix-web.monitoring.internal:8443/api_jsonrpc.php",
+            "independent-zabbix-password", "us-east-1", False,
+            bootstrap.dashboards("c", "a", "b", "us-east-1", False), tls,
+        )
+        source = next(row[2] for row in actions if row[0] == "/api/datasources" and row[1] == "POST")
+        self.assertTrue(source["jsonData"]["tlsAuth"])
+        self.assertTrue(source["jsonData"]["tlsAuthWithCACert"])
+        self.assertFalse(source["jsonData"]["tlsSkipVerify"])
+        for key, value in tls.items():
+            self.assertEqual(source["secureJsonData"][key], value)
 
     def test_grafana_sources_create_once_then_update(self):
         grafana = bootstrap.Grafana("http://grafana:3000", "admin-password")
