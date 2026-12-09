@@ -63,6 +63,15 @@ Estes são os seletores exatos de campos JSON consumidos pelas task definitions.
 
 A CA do RDS não é segredo. Ela é fornecida separadamente por rds_ca_bundle_pem, validada contra rds_ca_bundle_sha256 e materializada como rds-ca.pem para os clientes PostgreSQL com verify-full.
 
+O contrato dos 12 payloads está em [`split-secret-bundle.schema.json`](split-secret-bundle.schema.json), no formato JSON Schema Draft 2020-12. Para validar um bundle de staging guardado fora do repositório, use por exemplo:
+
+~~~bash
+check-jsonschema --schemafile monitoring/split-secret-bundle.schema.json /caminho/seguro/split-secret-bundle.json
+~~~
+
+O bundle é apenas um formato temporário de staging: cada entrada top-level deve ser enviada como SecretString separado para o slot correspondente. **Um bundle preenchido não deve ser versionado:** nunca versione PEM, senha ou export de Secrets Manager. O schema valida nomes, tipos, campos obrigatórios, limites e delimitadores PEM; não substitui validação criptográfica de cadeia, SAN/hostname, validade, correspondência certificado/chave nem handshakes reais.
+
+
 ## Teste local de handshake mTLS
 
 O teste offline `finops/tests/test_monitoring_mtls_handshake.py` gera uma CA, um certificado servidor e certificados cliente efêmeros usando OpenSSL em diretório temporário. Ele chama diretamente `monitoring.bootstrap.register_https_client()` e cobre:
