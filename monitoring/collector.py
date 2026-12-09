@@ -288,14 +288,46 @@ def ensure_group(z):
     return found[0]["groupid"] if found else z.call("hostgroup.create", {"name": GROUP})["groupids"][0]
 
 
-def ensure_host(z, group_id, host):
-    found = z.call("host.get", {"filter": {"host": [host]}, "output": ["hostid", "name"]})
+def sender_identity(env):
+    """Return the Zabbix per-host certificate-only acceptance contract."""
+    host = env.get("NOVA_ZABBIX_SENDER_HOST", "127.0.0.1")
+    issuer = env.get("NOVA_ZABBIX_SENDER_ISSUER", "")
+    subject = env.get("NOVA_ZABBIX_SENDER_SUBJECT", "")
+    if host == "127.0.0.1":
+        if issuer or subject:
+            raise ValueError("Loopback sender must not set a remote certificate identity")
+        return None
+    if (not issuer or not subject or len(issuer) > 1024 or len(subject) > 1024
+            or any(ord(char) < 32 for char in issuer + subject)):
+        raise ValueError("Remote sender requires explicit certificate issuer and subject")
+    return {"tls_accept": "4", "tls_issuer": issuer, "tls_subject": subject}
+
+
+def ensure_host(z, group_id, host, trapper_identity=None):
+    found = z.call("host.get", {
+        "filter": {"host": [host]},
+        "output": ["hostid", "name", "tls_accept", "tls_issuer", "tls_subject"],
+    })
     if found:
         if len(found) != 1:
             raise ValueError("Ambiguous host")
+        if trapper_identity:
+            actual = {
+                "tls_accept": str(found[0].get("tls_accept", "")),
+                "tls_issuer": found[0].get("tls_issuer", ""),
+                "tls_subject": found[0].get("tls_subject", ""),
+            }
+            expected = {key: str(value) for key, value in trapper_identity.items()}
+            if actual != expected:
+                raise ValueError("Existing host certificate policy requires reviewed migration")
         return found[0]["hostid"]
-    return z.call("host.create", {"host": host, "name": host, "groups": [{"groupid": group_id}],
-                                  "tags": [{"tag": "managed-by", "value": "nova"}]})["hostids"][0]
+    payload = {
+        "host": host, "name": host, "groups": [{"groupid": group_id}],
+        "tags": [{"tag": "managed-by", "value": "nova"}],
+    }
+    if trapper_identity:
+        payload.update(trapper_identity)
+    return z.call("host.create", payload)["hostids"][0]
 
 
 def sender_config(env):
@@ -304,15 +336,16 @@ def sender_config(env):
     source = env.get("NOVA_ZABBIX_TRAPPER_HOST", "127.0.0.1")
     files = tuple(env.get(key, "") for key in (
         "NOVA_ZABBIX_SENDER_CA", "NOVA_ZABBIX_SENDER_CERT", "NOVA_ZABBIX_SENDER_KEY"))
+    identity = sender_identity(env)
     if host == "127.0.0.1":
         if source != host or any(files):
             raise ValueError("Inconsistent loopback sender configuration")
         return host, source, None
     # Require distinct service DNS names, not public IPs, broad CIDRs or macros.
-    private_dns = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+internal"
+    private_dns = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+internal"
     if (len(host) > 253 or len(source) > 253 or host == source
             or not re.fullmatch(private_dns, host)
-            or not re.fullmatch(private_dns, source) or not all(files)):
+            or not re.fullmatch(private_dns, source) or not all(files) or not identity):
         raise ValueError("Remote sender requires private service DNS and mutual TLS")
     context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH, cafile=files[0])
     context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -320,10 +353,10 @@ def sender_config(env):
     return host, source, context
 
 
-def ensure_items(z, items, trapper_host="127.0.0.1"):
+def ensure_items(z, items, trapper_host="127.0.0.1", trapper_identity=None):
     group_id = ensure_group(z)
     for host in sorted({h for h, _ in items}):
-        host_id = ensure_host(z, group_id, host)
+        host_id = ensure_host(z, group_id, host, trapper_identity)
         existing = {x["key_"]: x for x in z.call("item.get", {
             "hostids": [host_id], "output": ["itemid", "key_", "type", "value_type", "name", "trapper_hosts"]})}
         creates = []
@@ -667,6 +700,7 @@ def mark_ready(clock):
 
 def run():
     sender_host, trapper_host, sender_tls = sender_config(os.environ)
+    trapper_identity = sender_identity(os.environ)
     catalog = decode_catalog(os.environ["NOVA_ZABBIX_CATALOG_B64"])
     variables = json.loads(os.environ["NOVA_RESOURCE_VARS"])
     interval = max(300, min(3600, int(os.getenv("NOVA_COLLECTION_SECONDS", "900"))))
@@ -684,7 +718,7 @@ def run():
         try:
             if not provisioned:
                 z.token = z.login(password)
-                groupid = ensure_items(z, items, trapper_host)
+                groupid = ensure_items(z, items, trapper_host, trapper_identity)
                 ensure_triggers(z, interval)
                 ensure_dashboards(grafana, docs)
                 if os.getenv("NOVA_DASHBOARD_BUCKET"):
