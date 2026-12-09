@@ -5,6 +5,11 @@ on:
     branches: [main, Joao]
     paths:
       - "finops/**"
+      - "*.tf"
+      - "monitoring/**"
+      - "scripts/*monitoring*"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/finops-unit-tests.yml"
       - "ops/systemd/**"
       - "monitoring_incidents.tf"
       - "observability.tf"
@@ -63,6 +68,11 @@ on:
   pull_request:
     paths:
       - "finops/**"
+      - "*.tf"
+      - "monitoring/**"
+      - "scripts/*monitoring*"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/finops-unit-tests.yml"
       - "ops/systemd/**"
       - "monitoring_incidents.tf"
       - "observability.tf"
