@@ -183,3 +183,20 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
         self.assertIn('source = "collector", target = "zabbix-web", port = 8443', self.network)
         self.assertIn('source = "collector", target = "zabbix-server", port = 10051', self.network)
         self.assertNotIn('source = "zabbix-server", target = "grafana", port = 8443', self.network)
+
+
+    def test_all_split_application_images_require_immutable_digests(self):
+        required = [
+            'can(regex("^zabbix/zabbix-server-pgsql@sha256:[0-9a-f]{64}$", var.zabbix_server_image))',
+            'can(regex("^zabbix/zabbix-web-nginx-pgsql@sha256:[0-9a-f]{64}$", var.zabbix_web_image))',
+            'can(regex("^grafana/grafana@sha256:[0-9a-f]{64}$", var.grafana_image))',
+        ]
+        for expression in required:
+            with self.subTest(expression=expression):
+                self.assertIn(expression, self.tf)
+        # Existing combined-monitoring defaults remain version tags. The split
+        # candidate must fail closed until sandbox-specific digest overrides exist.
+        dev_tfvars = (ROOT / "config/dev.tfvars").read_text()
+        self.assertIn('zabbix_server_image                   = "zabbix/zabbix-server-pgsql:alpine-7.4.15"', dev_tfvars)
+        self.assertIn('zabbix_web_image                      = "zabbix/zabbix-web-nginx-pgsql:alpine-7.4.15"', dev_tfvars)
+        self.assertIn('grafana_image                         = "grafana/grafana:13.2.3"', dev_tfvars)
