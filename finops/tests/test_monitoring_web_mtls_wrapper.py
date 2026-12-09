@@ -34,7 +34,7 @@ class ZabbixWebMtlsWrapperTests(unittest.TestCase):
         self.assertIn('nginx_config = ROOT/"monitoring/nginx/zabbix-web-mtls-server-ssl.conf"', publisher)
         self.assertIn('nginx_target = context/"monitoring/nginx/zabbix-web-mtls-server-ssl.conf"', publisher)
         self.assertIn('"/etc/ssl/nginx"', volume_checker)
-        self.assertIn('tls           = "/etc/ssl/nginx"', terraform)
+        self.assertIn('tls          = "/etc/ssl/nginx"', terraform)
         self.assertNotIn("ssl.crt", publisher)
         self.assertNotIn("client-ca.crt", publisher)
 
