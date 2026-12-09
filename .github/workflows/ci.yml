@@ -359,6 +359,8 @@ jobs:
 
       - name: NOVA Ops mock safety tests
         run: bash scripts/test-nova-ops.sh
+      - name: Nginx outage and recovery mock safety tests
+        run: bash scripts/test-nginx-demo.sh
 
   codeql:
     name: CodeQL
