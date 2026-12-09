@@ -31,7 +31,7 @@ Depois de atualizar a branch `main`, execute o fluxo de deploy já adotado pelo 
 Depois do deploy, solicite a inscrição do endereço autorizado:
 
 ```bash
-bash scripts/nginx-demo.sh subscribe-email joao.goncalves61@aluno.senai.br
+bash scripts/nginx-demo.sh subscribe-email SEU_EMAIL
 ```
 
 Abra a mensagem da AWS SNS e clique em **Confirm subscription**. Sem essa confirmação, o tópico não entrega mensagens para o endereço.
