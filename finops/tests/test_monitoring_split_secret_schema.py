@@ -30,15 +30,18 @@ class MonitoringSplitSecretSchemaTests(unittest.TestCase):
         selectors = {}
         raw_slots = set()
         for match in re.finditer(
-            r'aws_secretsmanager_secret\.monitoring_split\["([^"]+)"\]\.arn\}:([a-z_]+)::',
+            r'aws_secretsmanager_secret\.monitoring_split\["([^"]+)"\]\.arn(?:, ""\))?\}:([a-z_]+)::',
             self.tasks,
         ):
             selectors.setdefault(match.group(1), set()).add(match.group(2))
-        for match in re.finditer(
-            r'aws_secretsmanager_secret\.monitoring_split\["([^"]+)"\]\.arn(?!\})',
-            self.tasks,
-        ):
-            raw_slots.add(match.group(1))
+        for line in self.tasks.splitlines():
+            if "aws_secretsmanager_secret.monitoring_split[" in line and "::" not in line:
+                match = re.search(
+                    r'aws_secretsmanager_secret\.monitoring_split\["([^"]+)"\]\.arn',
+                    line,
+                )
+                if match:
+                    raw_slots.add(match.group(1))
 
         for slot, property_schema in self.schema["properties"].items():
             with self.subTest(slot=slot):
