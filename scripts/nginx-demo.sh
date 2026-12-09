@@ -152,6 +152,7 @@ restore_service() {
 
 on_interrupt() {
   trap - INT TERM
+  release_lock
   echo "\nInterrupt received. Attempting immediate frontend recovery..." >&2
   restore_service || echo "AUTORECOVERY NEEDS ATTENTION: run scripts/nginx-demo.sh up" >&2
   exit 130
@@ -214,6 +215,7 @@ start_demo() {
   chmod 600 "$tmp"
   mv "$tmp" "$STATE_FILE"
 
+  trap on_interrupt INT TERM
   echo "Suspending frontend autoscaling and setting the ECS desired count to zero..."
   local demo_suspended='{"DynamicScalingInSuspended":true,"DynamicScalingOutSuspended":true,"ScheduledScalingSuspended":true}'
   if ! aws application-autoscaling register-scalable-target \
