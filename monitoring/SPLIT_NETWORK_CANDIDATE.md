@@ -1,6 +1,6 @@
 # Split monitoring network foundation
 
-This sandbox-only opt-in stage adds a private Cloud Map namespace/registries and five component-specific security groups. The separate split-task candidate now declares four Fargate task-definition families, but this network foundation does not create ECS services, launch tasks, register Cloud Map instances or attach ALB target groups. The existing combined monitoring task and database rules remain untouched.
+This sandbox-only opt-in stage adds a private Cloud Map namespace/registries and five component-specific security groups. The separate split-task candidate declares four Fargate task-definition families. A separate service-registration candidate may attach ECS services to these registries with `desired_count=0`; it creates no running tasks or Cloud Map instances. The network foundation itself creates no ECS services or ALB listener/target-group attachments. The existing combined monitoring task and database rules remain untouched.
 
 Enable `monitoring_private_discovery_candidate` and `monitoring_split_network_candidate` only in a distinct reviewed dev account. The namespace and registry resources can incur Route 53 / Cloud Map charges. Existing deployment OIDC roles may not authorize these resources; review a separate scoped plan and permissions before applying.
 
@@ -29,6 +29,6 @@ The Collector cannot reach the database directly. HTTPS egress supports image pu
 
 ## Remaining gates
 
-The new groups intentionally remain unattached until ECS service registration and task placement are separately reviewed. The Checkov CKV2_AWS_5 exception is limited to this preparation phase and must be removed when attachment is implemented. Before activating services, validate certificate chains and hostnames, positive/negative mTLS handshakes, security-group reachability, Cloud Map registration health, DB access boundaries, and a one-writer cutover/rollback plan.
+The component security groups are consumed only by the zero-task service-registration candidate when its separate flag is enabled. They do not start workloads. Task placement and service scale-up remain separately reviewed. The Checkov CKV2_AWS_5 exception is limited to this preparation phase and must be removed when attachment is implemented. Before activating services, validate certificate chains and hostnames, positive/negative mTLS handshakes, security-group reachability, Cloud Map registration health, DB access boundaries, and a one-writer cutover/rollback plan.
 
 A DNS registry entry is not proof of endpoint availability or identity. Review deletion of candidate resources only after stopping their consumers. Do not use this stage as evidence that split ECS is operational.
