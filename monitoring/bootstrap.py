@@ -226,6 +226,146 @@ class Zabbix:
             })
         print("Zabbix: host, HTTP scenario and failure trigger configured")
 
+    def ensure_frontend_health_check(self, frontend_url):
+        parsed = urlsplit(frontend_url)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username or parsed.password or parsed.query or parsed.fragment):
+            raise MonitoringError("NOVA_FRONTEND_CHECK_URL must be a public HTTP(S) health URL without credentials or query")
+        try:
+            port = parsed.port
+        except ValueError:
+            raise MonitoringError("NOVA_FRONTEND_CHECK_URL contains an invalid port") from None
+        if port is not None and not 1 <= port <= 65535:
+            raise MonitoringError("NOVA_FRONTEND_CHECK_URL contains an invalid port")
+
+        hosts = self.call("host.get", {
+            "filter": {"host": ["NOVA-Monitoring"]}, "output": ["hostid"]
+        })
+        if len(hosts) != 1:
+            raise MonitoringError("Cannot uniquely identify NOVA-Monitoring host for frontend checks")
+        host_id = hosts[0]["hostid"]
+        scenario = "NOVA frontend availability"
+        step_name = "Nginx health"
+        steps = [{
+            "name": step_name, "no": 1, "url": frontend_url,
+            "status_codes": "200-399",
+        }]
+        existing = self.call("httptest.get", {
+            "hostids": [host_id], "filter": {"name": [scenario]},
+            "output": ["httptestid", "delay", "retries"],
+            "selectSteps": ["httpstepid", "name", "no", "url", "status_codes"],
+        })
+        if existing:
+            if len(existing) != 1:
+                raise MonitoringError("Cannot uniquely identify NOVA frontend availability scenario")
+            current = existing[0]
+            current_steps = current.get("steps")
+            if not isinstance(current_steps, list) or len(current_steps) != 1:
+                raise MonitoringError("Existing NOVA frontend scenario requires manual review")
+            step = current_steps[0]
+            if step.get("name") != step_name or not step.get("httpstepid"):
+                raise MonitoringError("Existing NOVA frontend scenario step requires manual review")
+            changed_step = any(
+                str(step.get(key)) != str(value)
+                for key, value in steps[0].items() if key != "name"
+            )
+            changed_options = str(current.get("delay")) != "1m" or str(current.get("retries")) != "1"
+            if changed_step or changed_options:
+                update = {"httptestid": current["httptestid"]}
+                if changed_options:
+                    update.update({"delay": "1m", "retries": 1})
+                if changed_step:
+                    update["steps"] = [{**steps[0], "httpstepid": step["httpstepid"]}]
+                self.call("httptest.update", update)
+            else:
+                print("Zabbix: frontend availability scenario already configured")
+        else:
+            self.call("httptest.create", {
+                "name": scenario, "hostid": host_id, "delay": "1m",
+                "retries": 1, "steps": steps,
+            })
+
+        description = "NOVA frontend unavailable"
+        triggers = self.call("trigger.get", {
+            "hostids": [host_id], "filter": {"description": [description]},
+            "output": ["triggerid"],
+        })
+        if not triggers:
+            self.call("trigger.create", {
+                "description": description,
+                "expression": f"last(/NOVA-Monitoring/web.test.fail[{scenario}])>0",
+                "priority": 4,
+            })
+        print("Zabbix: frontend HTTP scenario and recovery trigger configured")
+
+
+def frontend_availability_dashboard():
+    datasource = {"type": "alexanderzobnin-zabbix-datasource", "uid": "nova-zabbix"}
+    target_base = {
+        "refId": "A", "mode": 0,
+        "group": {"filter": "NOVA Monitoring"},
+        "host": {"filter": "NOVA-Monitoring"},
+        "functions": [], "options": {"showDisabledItems": False},
+    }
+    return {
+        "uid": "nova-frontend-availability",
+        "title": "NOVA | Frontend Availability",
+        "tags": ["nova", "managed", "availability"],
+        "timezone": "browser", "schemaVersion": 39, "refresh": "1m",
+        "time": {"from": "now-24h", "to": "now"},
+        "annotations": {"list": []}, "editable": True,
+        "description": "Live Nginx availability from the Zabbix HTTP scenario. Email problem and recovery notices are sent by the AWS CloudWatch alarm through SNS.",
+        "panels": [
+            {
+                "id": 1, "title": "Nginx status", "type": "stat",
+                "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0},
+                "datasource": datasource,
+                "fieldConfig": {"defaults": {
+                    "noValue": "Sem dados",
+                    "thresholds": {"mode": "absolute", "steps": [
+                        {"color": "green", "value": None}, {"color": "red", "value": 1}
+                    ]},
+                    "mappings": [{"type": "value", "options": {
+                        "0": {"text": "UP", "color": "green"},
+                        "1": {"text": "DOWN", "color": "red"},
+                    }}],
+                }, "overrides": []},
+                "options": {
+                    "reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                    "orientation": "auto", "textMode": "value", "colorMode": "background",
+                    "graphMode": "none", "justifyMode": "center", "wideLayout": True,
+                },
+                "targets": [{**target_base, "item": {"filter": "Failed step of scenario NOVA frontend availability"}}],
+            },
+            {
+                "id": 2, "title": "Nginx response time", "type": "timeseries",
+                "gridPos": {"h": 8, "w": 16, "x": 8, "y": 0},
+                "datasource": datasource,
+                "fieldConfig": {"defaults": {"unit": "s", "noValue": "Sem dados"}, "overrides": []},
+                "options": {"legend": {"displayMode": "table", "placement": "bottom"}},
+                "targets": [{**target_base, "item": {"filter": "Response time for step Nginx health of scenario NOVA frontend availability"}}],
+            },
+            {
+                "id": 3, "title": "Indisponibilidade | histórico", "type": "timeseries",
+                "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8},
+                "datasource": datasource,
+                "fieldConfig": {"defaults": {
+                    "unit": "short", "noValue": "Sem dados",
+                    "thresholds": {"mode": "absolute", "steps": [
+                        {"color": "green", "value": None}, {"color": "red", "value": 1}
+                    ]},
+                }, "overrides": []},
+                "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+                "targets": [{**target_base, "item": {"filter": "Failed step of scenario NOVA frontend availability"}}],
+            },
+            {
+                "id": 4, "title": "Notificações", "type": "text",
+                "gridPos": {"h": 4, "w": 24, "x": 0, "y": 16},
+                "options": {"mode": "markdown", "content": "**Alertas de queda e recuperação:** CloudWatch monitora HealthyHostCount do target group do frontend. O SNS envia e-mail nos estados ALARM e OK. A inscrição do destinatário precisa ser confirmada pelo link recebido por e-mail."},
+            },
+        ],
+    }
+
 
 def cloudwatch_panel(panel_id, title, namespace, metric, dimensions, y, region, unit="short"):
     return {
@@ -297,7 +437,7 @@ def dashboards(cluster, app_db, monitoring_db, region, cloudwatch):
             base["panels"].append(cloudwatch_panel(
                 n, name, namespace, metric, dimensions, (n - 3) // 2 * 8 + 8, region, unit
             ))
-    return [base]
+    return [base, frontend_availability_dashboard()]
 
 
 class Grafana:
@@ -492,6 +632,9 @@ def run():
     zabbix.ensure_health_checks(
         os.environ["ZABBIX_WEB_CHECK_URL"], os.environ["GRAFANA_HEALTH_CHECK_URL"]
     )
+    frontend_check_url = os.getenv("NOVA_FRONTEND_CHECK_URL", "").strip()
+    if frontend_check_url:
+        zabbix.ensure_frontend_health_check(frontend_check_url)
     grafana = Grafana(grafana_url, grafana_password)
     grafana.configure(
         grafana_zabbix_url, zabbix_password, region, cloudwatch, dashboards(
