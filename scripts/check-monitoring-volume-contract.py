@@ -14,6 +14,7 @@ PATHS = {
     "zabbix-web": [
         "/etc/zabbix",
         "/etc/nginx",
+        "/etc/ssl/nginx",
         "/var/lib/nginx",
         "/var/lib/php/session",
         "/run",
