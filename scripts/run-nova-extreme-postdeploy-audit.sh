@@ -8,7 +8,7 @@ ROOT_DIR="$(git rev-parse --show-toplevel 2>/dev/null || true)"
   exit 2
 }
 DEPLOY_DIR="$ROOT_DIR/.deploy"
-CONFIG_ENV="\${NOVA_CONFIG_ENV:-$DEPLOY_DIR/account-673664533002.env}"
+CONFIG_ENV="${NOVA_CONFIG_ENV:-$DEPLOY_DIR/account-673664533002.env}"
 [[ -f "$CONFIG_ENV" ]] || {
   echo "ERRO: configuração de conta ausente: $CONFIG_ENV" >&2
   exit 2
@@ -16,7 +16,7 @@ CONFIG_ENV="\${NOVA_CONFIG_ENV:-$DEPLOY_DIR/account-673664533002.env}"
 mkdir -p "$DEPLOY_DIR"
 chmod 700 "$DEPLOY_DIR"
 TMP_GZ="$(mktemp "$DEPLOY_DIR/nova-extreme-audit.XXXXXX.gz")"
-TMP_SH="\${TMP_GZ%.gz}.sh"
+TMP_SH="${TMP_GZ%.gz}.sh"
 cleanup() { rm -f -- "$TMP_GZ" "$TMP_SH"; }
 trap cleanup EXIT
 
