@@ -67,6 +67,21 @@ resource "aws_kms_key" "monitoring_task_events" {
           }
         }
       }
+      {
+        Sid       = "AllowCloudWatchAlarmsForFrontendSNS"
+        Effect    = "Allow"
+        Principal = { Service = "cloudwatch.amazonaws.com" }
+        Action    = ["kms:Decrypt", "kms:GenerateDataKey*"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:cloudwatch:${var.aws_region}:${data.aws_caller_identity.current.account_id}:alarm:${local.name}-frontend-no-healthy-targets"
+          }
+        }
+      }
     ]
   })
   tags = merge(local.global_tags, { Component = "monitoring" })
