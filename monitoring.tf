@@ -454,7 +454,7 @@ locals {
     zabbix-web = {
       etc          = "/etc/zabbix"
       nginx-etc    = "/etc/nginx"
-      tls           = "/etc/ssl/nginx"
+      tls          = "/etc/ssl/nginx"
       nginx-data   = "/var/lib/nginx"
       php-sessions = "/var/lib/php/session"
       runtime      = "/run"
