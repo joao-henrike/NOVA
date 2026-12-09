@@ -18,8 +18,7 @@ class MonitoringTaskDefinitionSizeTests(unittest.TestCase):
             monitoring,
         )
         self.assertIn(
-            'printf \'%s\' "$MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64" '
-            '| base64 -d | gzip -dc > /tmp/bootstrap.py',
+            '$MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64" | base64 -d | gzip -dc > /tmp/bootstrap.py',
             monitoring,
         )
         self.assertNotIn('name = "MONITOR_BOOTSTRAP_SCRIPT_B64"', monitoring)
