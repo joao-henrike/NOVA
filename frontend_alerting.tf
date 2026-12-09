@@ -3,7 +3,7 @@
 resource "aws_sns_topic" "frontend_alerts" {
   name              = "${local.name}-frontend-alerts"
   kms_master_key_id = aws_kms_key.monitoring_task_events.arn
-  # Leave this operational alert topic unencrypted: CloudWatch alarms cannot publish to SNS topics encrypted with the AWS-managed SNS key.
+  # Reuse the existing monitoring CMK so CloudWatch can publish encrypted alert messages without creating another key.
   tags              = merge(local.global_tags, { Component = "frontend-alerting" })
 }
 
