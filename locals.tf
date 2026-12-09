@@ -1,6 +1,12 @@
 locals {
   log_retention_days = var.environment == "prod" ? 30 : 7
 
+  frontend_public_health_url = var.enable_public_alb ? (
+    var.acm_certificate_arn == ""
+    ? "http://${aws_lb.this[0].dns_name}${var.frontend_health_check_path}"
+    : "https://${var.alb_domain_name}${var.frontend_health_check_path}"
+  ) : ""
+
   name = lower(join("-", compact([
     var.project_name,
     var.environment,
