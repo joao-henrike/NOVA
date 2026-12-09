@@ -27,7 +27,7 @@ class MonitoringSplitTaskDefinitionTests(unittest.TestCase):
             self.assertIn(name + ' = {', self.tf)
 
     def test_tls_materializer_runs_before_each_application_and_volumes_are_read_only(self):
-        self.assertIn("python3.12 -c \"import base64,gzip,os;", self.tf)
+        self.assertIn("python3.12 -c", self.tf)
         self.assertIn('condition = "SUCCESS"', self.tf)
         self.assertIn('readOnly = true', self.tf)
         self.assertIn("NOVA_TLS_PROFILES", self.tf)

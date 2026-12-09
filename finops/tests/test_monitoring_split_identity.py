@@ -26,7 +26,7 @@ class MonitoringSplitIdentityTests(unittest.TestCase):
             "grafana-proxy-server-tls", "collector-grafana-proxy-client-tls",
             "collector-zabbix-web-client-tls", "collector-sender-tls",
         }.issubset(keys))
-        self.assertEqual(len(keys), 9)
+        self.assertEqual(len(keys), 12)
         self.assertNotIn('resource "aws_secretsmanager_secret_version"', self.tf)
 
     def test_secret_assignment_least_privilege(self):
