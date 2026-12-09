@@ -51,9 +51,9 @@ resource "aws_cloudwatch_metric_alarm" "frontend_no_healthy_targets" {
   comparison_operator = "LessThanThreshold"
   threshold           = 1
   # AWS reports HealthyHostCount only while targets are registered; an empty target group therefore means DOWN.
-  treat_missing_data  = "breaching"
-  alarm_actions       = [aws_sns_topic.frontend_alerts.arn]
-  ok_actions          = [aws_sns_topic.frontend_alerts.arn]
+  treat_missing_data = "breaching"
+  alarm_actions      = [aws_sns_topic.frontend_alerts.arn]
+  ok_actions         = [aws_sns_topic.frontend_alerts.arn]
 
   dimensions = {
     LoadBalancer = aws_lb.this[0].arn_suffix
