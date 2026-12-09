@@ -109,6 +109,9 @@ variable "monitoring_split_zabbix_server_cert_subject" {
 }
 
 locals {
+  # Split secrets are absent in the default monolithic deployment. Guard every
+  # optional reference; the split task precondition requires the candidate map
+  # to be populated before any split task definition can be registered.
   monitoring_split_namespace = "monitoring.${local.name}.internal"
 
   # Grafana OSS does not offer mTLS on its HTTP server. A private Nginx sidecar
@@ -162,9 +165,9 @@ locals {
             { name = "NOVA_TLS_RDS_CA_PEM", value = var.rds_ca_bundle_pem }
           ]
           secrets = [
-            { name = "NOVA_TLS_SERVER_CERT_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-server-tls"].arn}:server_certificate_pem::" },
-            { name = "NOVA_TLS_SERVER_KEY_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-server-tls"].arn}:server_private_key_pem::" },
-            { name = "NOVA_TLS_CLIENT_CA_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-server-tls"].arn}:client_ca_pem::" }
+            { name = "NOVA_TLS_SERVER_CERT_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-server-tls"].arn, "")}:server_certificate_pem::" },
+            { name = "NOVA_TLS_SERVER_KEY_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-server-tls"].arn, "")}:server_private_key_pem::" },
+            { name = "NOVA_TLS_CLIENT_CA_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-server-tls"].arn, "")}:client_ca_pem::" }
           ]
           mountPoints = [
             { sourceVolume = "zabbix-runtime", containerPath = "/run/zabbix", readOnly = false },
@@ -217,7 +220,7 @@ locals {
             { name = "ZBX_DBTLSCAFILE", value = "/run/zabbix/tls/rds-ca.pem" }
           ]
           secrets = [
-            { name = "POSTGRES_PASSWORD", valueFrom = aws_secretsmanager_secret.monitoring_split["zabbix-db"].arn }
+            { name = "POSTGRES_PASSWORD", valueFrom = try(aws_secretsmanager_secret.monitoring_split["zabbix-db"].arn, "") }
           ]
           dependsOn = [{ containerName = "tls-materializer", condition = "SUCCESS" }]
           logConfiguration = {
@@ -253,13 +256,13 @@ locals {
             { name = "NOVA_TLS_RDS_CA_PEM", value = var.rds_ca_bundle_pem }
           ]
           secrets = [
-            { name = "NOVA_TLS_SERVER_CERT_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:nginx_certificate_pem::" },
-            { name = "NOVA_TLS_SERVER_KEY_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:nginx_private_key_pem::" },
-            { name = "NOVA_TLS_DH_PARAMETERS_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:dh_parameters_pem::" },
-            { name = "NOVA_TLS_CLIENT_CA_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:web_client_ca_pem::" },
-            { name = "NOVA_TLS_ZABBIX_SERVER_CA_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:zabbix_server_ca_pem::" },
-            { name = "NOVA_TLS_ZABBIX_WEB_CLIENT_CERT_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:zabbix_web_client_certificate_pem::" },
-            { name = "NOVA_TLS_ZABBIX_WEB_CLIENT_KEY_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn}:zabbix_web_client_private_key_pem::" }
+            { name = "NOVA_TLS_SERVER_CERT_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:nginx_certificate_pem::" },
+            { name = "NOVA_TLS_SERVER_KEY_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:nginx_private_key_pem::" },
+            { name = "NOVA_TLS_DH_PARAMETERS_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:dh_parameters_pem::" },
+            { name = "NOVA_TLS_CLIENT_CA_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:web_client_ca_pem::" },
+            { name = "NOVA_TLS_ZABBIX_SERVER_CA_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:zabbix_server_ca_pem::" },
+            { name = "NOVA_TLS_ZABBIX_WEB_CLIENT_CERT_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:zabbix_web_client_certificate_pem::" },
+            { name = "NOVA_TLS_ZABBIX_WEB_CLIENT_KEY_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["zabbix-web-tls"].arn, "")}:zabbix_web_client_private_key_pem::" }
           ]
           mountPoints = [
             { sourceVolume = "tls", containerPath = "/etc/ssl/nginx", readOnly = false },
@@ -316,7 +319,7 @@ locals {
             { name = "ZBX_DB_CA_FILE", value = "/etc/ssl/nginx/rds-ca.pem" }
           ]
           secrets = [
-            { name = "POSTGRES_PASSWORD", valueFrom = aws_secretsmanager_secret.monitoring_split["zabbix-db"].arn }
+            { name = "POSTGRES_PASSWORD", valueFrom = try(aws_secretsmanager_secret.monitoring_split["zabbix-db"].arn, "") }
           ]
           dependsOn = [{ containerName = "tls-materializer", condition = "SUCCESS" }]
           healthCheck = {
@@ -359,12 +362,12 @@ locals {
             { name = "NOVA_TLS_RDS_CA_PEM", value = var.rds_ca_bundle_pem }
           ]
           secrets = [
-            { name = "NOVA_TLS_CA_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn}:ca_pem::" },
-            { name = "NOVA_TLS_CLIENT_CERT_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn}:client_certificate_pem::" },
-            { name = "NOVA_TLS_CLIENT_KEY_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn}:client_private_key_pem::" },
-            { name = "NOVA_TLS_SERVER_CERT_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-proxy-server-tls"].arn}:server_certificate_pem::" },
-            { name = "NOVA_TLS_SERVER_KEY_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-proxy-server-tls"].arn}:server_private_key_pem::" },
-            { name = "NOVA_TLS_CLIENT_CA_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-proxy-server-tls"].arn}:client_ca_pem::" }
+            { name = "NOVA_TLS_CA_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn, "")}:ca_pem::" },
+            { name = "NOVA_TLS_CLIENT_CERT_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn, "")}:client_certificate_pem::" },
+            { name = "NOVA_TLS_CLIENT_KEY_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn, "")}:client_private_key_pem::" },
+            { name = "NOVA_TLS_SERVER_CERT_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-proxy-server-tls"].arn, "")}:server_certificate_pem::" },
+            { name = "NOVA_TLS_SERVER_KEY_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-proxy-server-tls"].arn, "")}:server_private_key_pem::" },
+            { name = "NOVA_TLS_CLIENT_CA_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-proxy-server-tls"].arn, "")}:client_ca_pem::" }
           ]
           mountPoints = [
             { sourceVolume = "grafana-zabbix-tls", containerPath = "/run/nova/tls/grafana-zabbix", readOnly = false },
@@ -419,9 +422,9 @@ locals {
             { name = "GF_USERS_ALLOW_SIGN_UP", value = "false" }
           ]
           secrets = [
-            { name = "GF_SECURITY_ADMIN_PASSWORD", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-admin"].arn}:password::" },
-            { name = "GF_DATABASE_PASSWORD", valueFrom = aws_secretsmanager_secret.monitoring_split["grafana-db"].arn },
-            { name = "GF_SECURITY_SECRET_KEY", valueFrom = aws_secretsmanager_secret.monitoring_split["grafana-encryption"].arn }
+            { name = "GF_SECURITY_ADMIN_PASSWORD", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-admin"].arn, "")}:password::" },
+            { name = "GF_DATABASE_PASSWORD", valueFrom = try(aws_secretsmanager_secret.monitoring_split["grafana-db"].arn, "") },
+            { name = "GF_SECURITY_SECRET_KEY", valueFrom = try(aws_secretsmanager_secret.monitoring_split["grafana-encryption"].arn, "") }
           ]
           dependsOn = [{ containerName = "tls-materializer", condition = "SUCCESS" }]
           healthCheck = {
@@ -502,18 +505,18 @@ locals {
             { name = "NOVA_TLS_MATERIALIZER_B64", value = local.monitoring_split_materializer_b64 }
           ]
           secrets = [
-            { name = "NOVA_TLS_CA_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-sender-tls"].arn}:ca_pem::" },
-            { name = "NOVA_TLS_CLIENT_CERT_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-sender-tls"].arn}:client_certificate_pem::" },
-            { name = "NOVA_TLS_CLIENT_KEY_PEM", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-sender-tls"].arn}:client_private_key_pem::" },
-            { name = "NOVA_TLS_CA_PEM_GRAFANA_PROXY", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-grafana-proxy-client-tls"].arn}:ca_pem::" },
-            { name = "NOVA_TLS_CLIENT_CERT_PEM_GRAFANA_PROXY", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-grafana-proxy-client-tls"].arn}:client_certificate_pem::" },
-            { name = "NOVA_TLS_CLIENT_KEY_PEM_GRAFANA_PROXY", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-grafana-proxy-client-tls"].arn}:client_private_key_pem::" },
-            { name = "NOVA_TLS_CA_PEM_ZABBIX_WEB", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-zabbix-web-client-tls"].arn}:ca_pem::" },
-            { name = "NOVA_TLS_CLIENT_CERT_PEM_ZABBIX_WEB", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-zabbix-web-client-tls"].arn}:client_certificate_pem::" },
-            { name = "NOVA_TLS_CLIENT_KEY_PEM_ZABBIX_WEB", valueFrom = "${aws_secretsmanager_secret.monitoring_split["collector-zabbix-web-client-tls"].arn}:client_private_key_pem::" },
-            { name = "NOVA_TLS_CA_PEM_GRAFANA_DATASOURCE", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn}:ca_pem::" },
-            { name = "NOVA_TLS_CLIENT_CERT_PEM_GRAFANA_DATASOURCE", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn}:client_certificate_pem::" },
-            { name = "NOVA_TLS_CLIENT_KEY_PEM_GRAFANA_DATASOURCE", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn}:client_private_key_pem::" }
+            { name = "NOVA_TLS_CA_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-sender-tls"].arn, "")}:ca_pem::" },
+            { name = "NOVA_TLS_CLIENT_CERT_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-sender-tls"].arn, "")}:client_certificate_pem::" },
+            { name = "NOVA_TLS_CLIENT_KEY_PEM", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-sender-tls"].arn, "")}:client_private_key_pem::" },
+            { name = "NOVA_TLS_CA_PEM_GRAFANA_PROXY", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-grafana-proxy-client-tls"].arn, "")}:ca_pem::" },
+            { name = "NOVA_TLS_CLIENT_CERT_PEM_GRAFANA_PROXY", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-grafana-proxy-client-tls"].arn, "")}:client_certificate_pem::" },
+            { name = "NOVA_TLS_CLIENT_KEY_PEM_GRAFANA_PROXY", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-grafana-proxy-client-tls"].arn, "")}:client_private_key_pem::" },
+            { name = "NOVA_TLS_CA_PEM_ZABBIX_WEB", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-zabbix-web-client-tls"].arn, "")}:ca_pem::" },
+            { name = "NOVA_TLS_CLIENT_CERT_PEM_ZABBIX_WEB", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-zabbix-web-client-tls"].arn, "")}:client_certificate_pem::" },
+            { name = "NOVA_TLS_CLIENT_KEY_PEM_ZABBIX_WEB", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["collector-zabbix-web-client-tls"].arn, "")}:client_private_key_pem::" },
+            { name = "NOVA_TLS_CA_PEM_GRAFANA_DATASOURCE", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn, "")}:ca_pem::" },
+            { name = "NOVA_TLS_CLIENT_CERT_PEM_GRAFANA_DATASOURCE", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn, "")}:client_certificate_pem::" },
+            { name = "NOVA_TLS_CLIENT_KEY_PEM_GRAFANA_DATASOURCE", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-zabbix-client-tls"].arn, "")}:client_private_key_pem::" }
           ]
           mountPoints = [
             { sourceVolume = "sender-tls", containerPath = "/run/nova/tls/collector", readOnly = false },
@@ -592,8 +595,8 @@ locals {
             { name = "NOVA_GRAFANA_ZABBIX_CLIENT_KEY_FILE", value = "/run/nova/tls/grafana-datasource-client/client.key" }
           ]
           secrets = [
-            { name = "GRAFANA_PASSWORD", valueFrom = "${aws_secretsmanager_secret.monitoring_split["grafana-admin"].arn}:password::" },
-            { name = "ZABBIX_PASSWORD", valueFrom = aws_secretsmanager_secret.monitoring_split["zabbix-api"].arn }
+            { name = "GRAFANA_PASSWORD", valueFrom = "${try(aws_secretsmanager_secret.monitoring_split["grafana-admin"].arn, "")}:password::" },
+            { name = "ZABBIX_PASSWORD", valueFrom = try(aws_secretsmanager_secret.monitoring_split["zabbix-api"].arn, "") }
           ]
           dependsOn = [{ containerName = "tls-materializer", condition = "SUCCESS" }]
           restartPolicy = {
