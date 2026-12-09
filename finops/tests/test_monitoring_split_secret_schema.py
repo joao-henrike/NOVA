@@ -30,7 +30,7 @@ class MonitoringSplitSecretSchemaTests(unittest.TestCase):
         selectors = {}
         raw_slots = set()
         for match in re.finditer(
-            r'aws_secretsmanager_secret\.monitoring_split\["([^"]+)"\]\.arn\}([a-z_]+)::',
+            r'aws_secretsmanager_secret\.monitoring_split\["([^"]+)"\]\.arn\}:([a-z_]+)::',
             self.tasks,
         ):
             selectors.setdefault(match.group(1), set()).add(match.group(2))
