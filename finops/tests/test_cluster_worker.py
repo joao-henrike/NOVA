@@ -55,8 +55,11 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         rows, periods = worker.read_cost_rows(
             client, dt.date(2026, 12, 1), dt.date(2026, 12, 11),
             worker.account_filter("123456789012"),
+            worker.primary_billing_view_arn("123456789012"),
         )
         self.assertEqual(len(client.requests), 2)
+        self.assertEqual(client.requests[0]["BillingViewArn"],
+                         "arn:aws:billing::123456789012:billingview/primary")
         self.assertNotIn("NextPageToken", client.requests[0])
         self.assertEqual(client.requests[1]["NextPageToken"], "next-page")
         self.assertEqual([row["amount"] for row in rows], [2.25, 1.5])
@@ -103,6 +106,8 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(result["nova.d28.forecast_month_p85_upper_usd"],168.0)
         self.assertEqual(client.request["Granularity"],"DAILY")
         self.assertEqual(client.request["PredictionIntervalLevel"],85)
+        self.assertEqual(client.request["BillingViewArn"],
+                         "arn:aws:billing::123456789012:billingview/primary")
         self.assertEqual(client.request["TimePeriod"]["Start"],"2026-12-10")
         self.assertEqual(client.request["TimePeriod"]["End"],"2027-01-01")
 
