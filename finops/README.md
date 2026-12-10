@@ -178,6 +178,16 @@ service totals when their tagged usage lines exist. CloudWatch is deliberately
 an aggregate for the service (logs, metrics, alarms and related charges), not
 a Logs-only figure. Unsupported or unambiguous price dimensions remain blank.
 
+
+**IAM boundary:** ECS shares one task role across containers in a task. The
+FinOps statements are an additional inline policy on the existing monitoring
+task role; therefore the worker also inherits the monitoring role's current
+read-only CloudWatch/RDS/EC2, encrypted dashboard-bundle and ECR inventory
+permissions. It has no Secrets Manager read permission and no database
+credentials. A separate ECS task/service would be required for an independent
+IAM principal, but would add a separate Fargate workload and private Zabbix
+networking.
+
 The Pricing Calculator panel appears only when an existing estimate ID is
 configured and readable in the account. No estimate is created by the worker.
 The sidecar runs read-only with temporary ECS task credentials and cannot
