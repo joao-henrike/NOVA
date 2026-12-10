@@ -414,7 +414,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-monitoring"
           ]
           Condition = {
-            ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
+            ArnEquals    = { "ecs:cluster" = aws_ecs_cluster.this.arn }
             StringEquals = { "aws:RequestedRegion" = var.aws_region }
           }
         },
@@ -426,7 +426,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task/${aws_ecs_cluster.this.name}/*"
           ]
           Condition = {
-            ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
+            ArnEquals    = { "ecs:cluster" = aws_ecs_cluster.this.arn }
             StringEquals = { "aws:RequestedRegion" = var.aws_region }
           }
         },
