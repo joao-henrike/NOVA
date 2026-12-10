@@ -274,8 +274,8 @@
       }
     },
     {
-      "title": "PENDENTE · Anomalias de custo (Cost Anomaly Detection)",
-      "description": "Pendente: requer monitor AWS Cost Anomaly Detection e integração de anomalias; não há alertas ou anomalias simuladas.",
+      "title": "PENDENTE | Anomalias de custo (AWS Cost Anomaly Detection)",
+      "description": "Pendente: requer monitor AWS Cost Anomaly Detection e integração read-only de anomalias. Este painel não representa alertas nem anomalias simuladas.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
