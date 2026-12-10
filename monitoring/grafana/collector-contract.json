@@ -1467,17 +1467,6 @@
       "status": "collector_required"
     },
     {
-      "dashboard": "nova-28-finops-global",
-      "group": "NOVA Extended",
-      "host": "NOVA-D28",
-      "item": "NOVA 28 cost_anomalies",
-      "key": "nova.d28.cost_anomalies",
-      "unit": "short",
-      "description": "cost anomalies",
-      "source": "FinOps collector / billing / pricing; distinguish estimates",
-      "status": "collector_required"
-    },
-    {
       "dashboard": "nova-30-finops-optimization",
       "group": "NOVA Extended",
       "host": "NOVA-D30",
