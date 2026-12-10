@@ -13,7 +13,7 @@ O serviço do monitoramento já existia com Zabbix Server, Zabbix Web, Grafana e
 | Ambiente | Componentes |
 | --- | --- |
 | Local | Compose com PostgreSQL persistente, Zabbix Server/Web, Grafana e monitoring-bootstrap |
-| AWS | ECS/Fargate com Zabbix Server/Web, Grafana e sidecar monitoring-bootstrap; banco RDS privado |
+| AWS | ECS/Fargate com Zabbix Server/Web, Grafana, monitoring-bootstrap e sidecar FinOps não essencial; bancos RDS privados |
 | Grafana | Plugin Zabbix instalado e habilitado pelo bootstrap; dashboards e datasources via HTTP API |
 | Zabbix | Host, grupo, cenário web e trigger configurados automaticamente |
 | CloudWatch | Datasource de métricas AWS, usando credenciais temporárias do ECS task role |
@@ -114,11 +114,11 @@ Fontes de API: Zabbix 7.4 https://www.zabbix.com/documentation/7.4/en/manual/api
 
 ## Continuous Zabbix collection (AWS)
 
-The existing monitoring-bootstrap container now runs `collector.py` after its original bootstrap. No new container, internet ingress, static AWS keys or database privileged credentials. Terraform builds a compressed query catalog from the 30 Grafana templates and injects actual AWS dimension identifiers. The collector deduplicates identical CloudWatch queries, collects closed five-minute samples every 15 minutes, and sends timestamped numeric values to Zabbix trappers using the loopback sender protocol. It creates the **NOVA Extended** host group, `NOVA-AWS`, `NOVA-Dxx`, `NOVA-Collector`, and a separate **NOVA | Zabbix Live** Grafana folder with 30 managed dashboards (`zbx-nova-...`). Original dashboard JSONs and the original `nova-monitoring` dashboard stay intact.
+The existing `monitoring-bootstrap` container runs `collector.py` after its original bootstrap. A separate, non-essential `finops-collector` container runs the read-only FinOps worker in the same Fargate monitoring task. No new internet ingress, static AWS keys or database privileged credentials are introduced. Terraform builds a compressed query catalog from the 30 Grafana templates and injects actual AWS dimension identifiers. The collector deduplicates identical CloudWatch queries, collects closed five-minute samples every 15 minutes, and sends timestamped numeric values to Zabbix trappers using the loopback sender protocol. It creates the **NOVA Extended** host group, `NOVA-AWS`, `NOVA-Dxx`, `NOVA-Collector`, and a separate **NOVA | Zabbix Live** Grafana folder with 30 managed dashboards (`zbx-nova-...`). Original dashboard JSONs and the original `nova-monitoring` dashboard stay intact.
 
 Supported current sources: all 458 native CloudWatch panel definitions (deduplicated; metric availability depends on AWS configuration/traffic), existing internal Zabbix web checks, selected RDS inventory and automated snapshot ages, VPC subnet capacity/routes, NAT availability and aligned packet-drop ratio, ELB target health inventory, ECR image inventory, Zabbix problem/unsupported-item counts, optional HTTPS frontend probe. The exact custom keys with real producers are `IMPLEMENTED` in collector.py. All remaining contracts are provisioned but deliberately receive no data; their panels are labeled PENDENTE. No revenue, payment, billing, tracing, PostgreSQL SQL internals, full security events, CI or resilience report numbers are fabricated. HTTPS probes run only when an ACM certificate and domain are configured; they originate from the monitoring task, not an independent external probe.
 
-The AWS role adds read-only Describe permissions and ECR image inventory for the two project repositories; no secret-read permissions or resource mutations. The original authentication model is unchanged. The collector keeps bounded seven-day history and 90-day trends, retries failures, tracks successful sender acknowledgments, and exposes heartbeat/source errors; it does not send notifications externally. New live dashboards are regenerated at boot, so edit copies rather than managed versions. CloudWatch API calls and RDS history can cost money. The 900-second interval is a deliberate default; overlapping data windows are deduplicated, but CloudWatch still charges for queried metrics where applicable. A third AZ NAT is inventoried; template panels currently describe the first two NATs.
+The monitoring task role adds read-only Describe permissions, project ECR image inventory, Cost Explorer actual/forecast/anomaly reads, Price List queries, existing Pricing Calculator estimate reads, ECS task inventory and autoscaling-minimum reads. Existing CloudWatch/RDS read permissions are reused. The FinOps worker has no secrets access, no resource-write permissions and no ability to update ECS services or scaling. The original authentication model is unchanged. The collector keeps bounded seven-day history and 90-day trends, retries failures, tracks successful sender acknowledgments, and exposes heartbeat/source errors; it does not send notifications externally. New live dashboards are regenerated at boot, so edit copies rather than managed versions. CloudWatch API calls and RDS history can cost money. The 900-second interval is a deliberate default; overlapping data windows are deduplicated, but CloudWatch still charges for queried metrics where applicable. A third AZ NAT is inventoried; template panels currently describe the first two NATs.
 
 ### Acceptance (real AWS required)
 
@@ -161,9 +161,11 @@ dashboard.
   \`Environment\` cost-allocation tags. Enable those user-defined cost
   allocation tags in Billing before expecting project costs; an unavailable
   tag-filter response is not reported as zero.
-- **Forecast:** project month-to-date total plus a transparent rolling average
-  of up to seven complete, non-estimated days. It is a projection, not an
-  AWS invoice or a guaranteed bill.
+- **Forecast:** native Cost Explorer daily mean forecast for the remaining
+  month added to observed project MTD spend. The 85% daily prediction bounds
+  are also exposed; their sum is a component-wise envelope, not a joint
+  month-level confidence interval. A rolling average of up to seven complete,
+  non-estimated days is used only when the native forecast is unavailable.
 - **Pricing:** AWS Price List public On-Demand rates are accepted only when an
   exact filter resolves to one unambiguous SKU/rate. Discounts, commitments,
   credits, taxes, storage/IOPS, transfer, NAT/ALB variable consumption and
@@ -200,6 +202,7 @@ Dashboards 28–30 are provisioned in the existing managed Grafana live folder.
 The global dashboard separates account bill from tag-attributed NOVA cost;
 resource breakdown explicitly labels CloudWatch as an aggregate (not
 CloudWatch Logs only); optimization panels distinguish potential savings
-from realized savings. Cost anomaly detection, realized savings and shutdown
-cost remain visibly pending because their required monitor/baseline producers
-are not enabled by this change.
+from realized savings. Cost Anomaly Detection counts are read when an existing
+monitor ARN is configured; the worker never creates a monitor. Realized
+savings and shutdown-cost panels remain pending until NOVA has a trusted
+operational baseline and shutdown history.
