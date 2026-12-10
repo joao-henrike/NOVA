@@ -160,7 +160,7 @@
     },
     {
       "title": "Projeto · projeção de fechamento do mês (USD)",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D28 / NOVA 28 forecast_month_usd. Não preencher com valores simulados.",
+      "description": "Cost Explorer native daily mean forecast plus actual project MTD. Rolling average is used only when AWS forecast history is unavailable.",
       "type": "stat",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -621,7 +621,7 @@
     },
     {
       "id": 15,
-      "title": "Projeção mensal · limite inferior 85% (USD)",
+      "title": "Soma dos limites inferiores diários (USD)",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -674,11 +674,11 @@
           }
         }
       ],
-      "description": "AWS Cost Explorer Forecast; valor inclui o MTD observado mais a previsão para os dias restantes do mês."
+      "description": "Cost Explorer daily 85% lower bounds summed over remaining days plus observed project MTD. This is a component-wise envelope, not a joint 85% monthly confidence interval."
     },
     {
       "id": 16,
-      "title": "Projeção mensal · limite superior 85% (USD)",
+      "title": "Soma dos limites superiores diários (USD)",
       "type": "stat",
       "gridPos": {
         "x": 6,
@@ -731,7 +731,7 @@
           }
         }
       ],
-      "description": "AWS Cost Explorer Forecast; valor inclui o MTD observado mais a previsão para os dias restantes do mês."
+      "description": "Cost Explorer daily 85% upper bounds summed over remaining days plus observed project MTD. This is a component-wise envelope, not a joint 85% monthly confidence interval."
     }
   ]
 }
