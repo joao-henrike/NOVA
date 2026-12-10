@@ -57,15 +57,23 @@ def project_filter(account):
     ]}
 
 def read_cost_rows(client, start, end, filter_expression):
+    """Read Cost Explorer pages explicitly: GetCostAndUsage is not a boto3 paginator."""
     rows, estimated = [], {}
-    paginator = client.get_paginator("get_cost_and_usage")
-    for page in paginator.paginate(
-        TimePeriod={"Start": start.isoformat(), "End": end.isoformat()},
-        Granularity="DAILY", Metrics=["UnblendedCost"],
-        GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"},
-                 {"Type": "DIMENSION", "Key": "USAGE_TYPE"}],
-        Filter=filter_expression,
-    ):
+    token = None
+    while True:
+        request = {
+            "TimePeriod": {"Start": start.isoformat(), "End": end.isoformat()},
+            "Granularity": "DAILY",
+            "Metrics": ["UnblendedCost"],
+            "GroupBy": [
+                {"Type": "DIMENSION", "Key": "SERVICE"},
+                {"Type": "DIMENSION", "Key": "USAGE_TYPE"},
+            ],
+            "Filter": filter_expression,
+        }
+        if token:
+            request["NextPageToken"] = token
+        page = client.get_cost_and_usage(**request)
         for period in page.get("ResultsByTime", []):
             day = as_date(period["TimePeriod"]["Start"])
             estimated[day] = bool(period.get("Estimated", True))
@@ -73,9 +81,13 @@ def read_cost_rows(client, start, end, filter_expression):
                 keys = group.get("Keys", [])
                 amount = number(group.get("Metrics", {}).get("UnblendedCost", {}).get("Amount"))
                 if len(keys) == 2 and amount is not None:
-                    rows.append({"day": day, "service": str(keys[0]),
-                                 "usage": str(keys[1]), "amount": amount})
-    return rows, estimated
+                    rows.append({
+                        "day": day, "service": str(keys[0]),
+                        "usage": str(keys[1]), "amount": amount,
+                    })
+        token = page.get("NextPageToken")
+        if not token:
+            return rows, estimated
 
 def forecast_month(mtd, daily, estimated, today):
     complete = sorted(d for d, is_estimated in estimated.items()
