@@ -276,7 +276,7 @@
       "path": "dashboards/06-finops/28-finops-global.json",
       "category": "06-finops",
       "requirements": 13,
-      "panels": 16,
+      "panels": 17,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 0
@@ -305,7 +305,7 @@
   "totals": {
     "dashboards": 30,
     "requirements": 506,
-    "panels": 796,
+    "panels": 797,
     "cloudwatch": 458,
     "zabbixExisting": 8,
     "zabbixPending": 135
