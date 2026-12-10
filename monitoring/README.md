@@ -172,6 +172,9 @@ dashboard.
   their task definitions every 15 minutes by default. Short task lifetimes
   between samples can be missed; these are operational samples, not a
   reconstruction of billable seconds.
+- **Cost Anomaly Detection:** optionally set `finops_cost_anomaly_monitor_arn`
+  to an existing monitor ARN. The worker calls only Cost Explorer
+  `GetAnomalies`; it does not create or configure a monitor.
 - **AWS Pricing Calculator:** optionally set Terraform variable
   \`finops_calculator_estimate_id\` to the UUID of an existing workload
   estimate. The worker calls only \`GetWorkloadEstimate\`; it never creates,
