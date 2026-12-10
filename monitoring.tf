@@ -359,63 +359,111 @@ resource "aws_iam_role_policy" "ecs_monitoring_metrics" {
 
 # The FinOps sidecar uses the task role's temporary credentials and read-only APIs.
 # It cannot create budgets/estimates or change ECS capacity.
+# Only the AWS APIs without resource-level authorization keep Resource="*".
+# The read operations that support ARNs are bound to this account, NOVA ECS cluster,
+# exact services, optional existing billing-view/monitor/estimate resources.
 resource "aws_iam_role_policy" "ecs_finops_readonly" {
+  #checkov:skip=CKV_AWS_355:Price List GetProducts, ECS DescribeTaskDefinition, Fargate ListTasks and Application Auto Scaling DescribeScalableTargets do not expose a usable resource ARN; ListTasks and scalable-target reads are condition-scoped and all write APIs are absent.
   name = "${local.name}-ecs-finops-readonly"
   role = aws_iam_role.ecs_monitoring_task.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid      = "ReadLinkedAccountBilling"
-        Effect   = "Allow"
-        Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "ce:GetAnomalies", "aws-portal:ViewBilling"]
-        Resource = "*"
-      },
-      {
-        Sid      = "ReadPublicOnDemandPrices"
-        Effect   = "Allow"
-        Action   = ["pricing:GetProducts"]
-        Resource = "*"
-        Condition = {
-          StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+    Statement = concat(
+      [
+        {
+          Sid      = "ReadPrimaryBillingView"
+          Effect   = "Allow"
+          Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast"]
+          Resource = "arn:aws:billing::${data.aws_caller_identity.current.account_id}:billingview/primary"
+        },
+        {
+          Sid      = "ReadPublicOnDemandPrices"
+          Effect   = "Allow"
+          Action   = ["pricing:GetProducts"]
+          Resource = "*"
+          Condition = {
+            StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+          }
+        },
+        {
+          Sid    = "ListTasksInNOVACluster"
+          Effect = "Allow"
+          Action = ["ecs:ListTasks"]
+          Resource = "*"
+          Condition = {
+            ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
+            StringEquals = { "aws:RequestedRegion" = var.aws_region }
+          }
+        },
+        {
+          Sid    = "DescribeNOVAServiceMetadata"
+          Effect = "Allow"
+          Action = ["ecs:DescribeServices"]
+          Resource = [
+            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-frontend",
+            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-backend",
+            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-monitoring"
+          ]
+          Condition = {
+            StringEquals = { "aws:RequestedRegion" = var.aws_region }
+          }
+        },
+        {
+          Sid    = "DescribeTasksInNOVACluster"
+          Effect = "Allow"
+          Action = ["ecs:DescribeTasks"]
+          Resource = [
+            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task/${aws_ecs_cluster.this.name}/*"
+          ]
+          Condition = {
+            StringEquals = { "aws:RequestedRegion" = var.aws_region }
+          }
+        },
+        {
+          Sid    = "ReadTaskDefinitionMetadata"
+          Effect = "Allow"
+          Action = ["ecs:DescribeTaskDefinition"]
+          Resource = "*"
+          Condition = {
+            StringEquals = { "aws:RequestedRegion" = var.aws_region }
+          }
+        },
+        {
+          Sid    = "ReadECSAutoscalingMinimums"
+          Effect = "Allow"
+          Action = ["application-autoscaling:DescribeScalableTargets"]
+          Resource = "*"
+          Condition = {
+            StringEquals = {
+              "aws:RequestedRegion" = var.aws_region
+              "application-autoscaling:service-namespace" = "ecs"
+              "application-autoscaling:scalable-dimension" = "ecs:service:DesiredCount"
+            }
+          }
         }
-      },
-      {
-        Sid      = "ReadExistingCalculatorEstimate"
-        Effect   = "Allow"
-        Action   = ["bcm-pricing-calculator:GetWorkloadEstimate"]
-        Resource = "*"
-        Condition = {
-          StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+      ],
+      var.finops_calculator_estimate_id != "" ? [
+        {
+          Sid      = "ReadOnlyConfiguredCalculatorEstimate"
+          Effect   = "Allow"
+          Action   = ["bcm-pricing-calculator:GetWorkloadEstimate"]
+          Resource = "arn:aws:bcm-pricing-calculator::${data.aws_caller_identity.current.account_id}:workload-estimate/${var.finops_calculator_estimate_id}"
+          Condition = {
+            StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+          }
         }
-      },
-      {
-        Sid    = "ReadEcsRuntimeCapacity"
-        Effect = "Allow"
-        Action = [
-          "ecs:DescribeServices",
-          "ecs:ListTasks",
-          "ecs:DescribeTasks",
-          "ecs:DescribeTaskDefinition"
-        ]
-        Resource = "*"
-        Condition = {
-          StringEquals = { "aws:RequestedRegion" = var.aws_region }
+      ] : [],
+      var.finops_cost_anomaly_monitor_arn != "" ? [
+        {
+          Sid      = "ReadOnlyConfiguredCostAnomalyMonitor"
+          Effect   = "Allow"
+          Action   = ["ce:GetAnomalies"]
+          Resource = var.finops_cost_anomaly_monitor_arn
         }
-      },
-      {
-        Sid      = "ReadEcsScalingMinimums"
-        Effect   = "Allow"
-        Action   = ["application-autoscaling:DescribeScalableTargets"]
-        Resource = "*"
-        Condition = {
-          StringEquals = { "aws:RequestedRegion" = var.aws_region }
-        }
-      }
-    ]
+      ] : []
+    )
   })
 }
-
 # Keep the full dashboard catalog outside the ECS task-definition size limit.
 locals {
   nova_original_dashboards_json = jsonencode([
