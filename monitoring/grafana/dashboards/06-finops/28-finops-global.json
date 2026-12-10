@@ -11,9 +11,9 @@
   "schemaVersion": 39,
   "version": 1,
   "editable": true,
-  "refresh": "5m",
+  "refresh": "15m",
   "time": {
-    "from": "now-6h",
+    "from": "now-30d",
     "to": "now"
   },
   "templating": {
@@ -23,14 +23,14 @@
     "list": []
   },
   "links": [],
-  "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
+  "description": "NOVA FinOps global: faturamento real do Cost Explorer, projeção, cobertura de tags, estimativa Calculator e referência de orçamento. Ausência de dados não é custo zero.",
   "panels": [
     {
       "title": "Estado da integração",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 28**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "**NOVA FINOPS / GLOBAL COST** · AWS Cost Explorer · Price List · Pricing Calculator  \nValores faturados têm atraso e podem ser revisados pela AWS. Custos do projeto dependem das tags `Project=cloudstart` e `Environment=dev`. Previsões e preços públicos são estimativas, não faturas."
       },
       "id": 1,
       "gridPos": {
@@ -41,9 +41,9 @@
       }
     },
     {
-      "title": "PENDENTE | cost daily usd",
+      "title": "Projeto · custo diário anterior (USD)",
       "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D28 / NOVA 28 cost_daily_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
         "uid": "nova-zabbix"
@@ -51,7 +51,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -59,10 +59,18 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
       },
       "targets": [
         {
@@ -86,15 +94,15 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "y": 4,
+        "w": 6,
+        "h": 5
       }
     },
     {
-      "title": "PENDENTE | cost month usd",
+      "title": "Projeto · custo acumulado no mês (USD)",
       "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D28 / NOVA 28 cost_month_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
         "uid": "nova-zabbix"
@@ -102,7 +110,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -110,10 +118,18 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
       },
       "targets": [
         {
@@ -136,16 +152,16 @@
       ],
       "id": 3,
       "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 5
       }
     },
     {
-      "title": "PENDENTE | forecast month usd",
+      "title": "Projeto · projeção de fechamento do mês (USD)",
       "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D28 / NOVA 28 forecast_month_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
         "uid": "nova-zabbix"
@@ -153,7 +169,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -161,10 +177,18 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
       },
       "targets": [
         {
@@ -187,16 +211,16 @@
       ],
       "id": 4,
       "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 12,
+        "y": 4,
+        "w": 6,
+        "h": 5
       }
     },
     {
-      "title": "PENDENTE | budget used pct",
+      "title": "Orçamento de referência · consumo (%)",
       "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D28 / NOVA 28 budget_used_pct. Não preencher com valores simulados.",
-      "type": "timeseries",
+      "type": "gauge",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
         "uid": "nova-zabbix"
@@ -204,7 +228,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -212,9 +236,14 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         }
       },
       "targets": [
@@ -238,15 +267,15 @@
       ],
       "id": 5,
       "gridPos": {
-        "x": 12,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 18,
+        "y": 4,
+        "w": 6,
+        "h": 5
       }
     },
     {
-      "title": "PENDENTE | cost anomalies",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D28 / NOVA 28 cost_anomalies. Não preencher com valores simulados.",
+      "title": "PENDENTE · Anomalias de custo (Cost Anomaly Detection)",
+      "description": "Pendente: requer monitor AWS Cost Anomaly Detection e integração de anomalias; não há alertas ou anomalias simuladas.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -255,7 +284,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -290,24 +319,24 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 9,
         "w": 12,
         "h": 8
       }
     },
     {
-      "title": "Escopo integral — catálogo de requisitos",
+      "title": "Confiabilidade e escopo da medição",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "Os requisitos abaixo são o escopo de monitoramento, não uma declaração de implementação. Alguns são compostos e precisam de painéis adicionais e/ou dimensões, coletores e logs específicos."
+        "content": "**Fontes e semântica**  \n• Cost Explorer: conta vinculada exata; consulta no máximo horária. Billing tem atraso.  \n• Projeto: somente linhas identificadas pelas tags Project/Environment; ausência de tags não vira US$ 0.  \n• Calculator: somente leitura de uma estimativa existente configurada por UUID.  \n• Budget: valor de referência opcional, não cria AWS Budget nem limita gastos.  \n• Pricing: preço público On-Demand; descontos, créditos e itens não correspondentes ficam fora."
       },
       "id": 7,
       "gridPos": {
-        "x": 0,
-        "y": 29,
-        "w": 24,
-        "h": 4
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
       }
     },
     {
@@ -320,8 +349,8 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 33,
-        "w": 24,
+        "y": 23,
+        "w": 8,
         "h": 9
       }
     },
@@ -334,9 +363,9 @@
       },
       "id": 9,
       "gridPos": {
-        "x": 0,
-        "y": 42,
-        "w": 24,
+        "x": 8,
+        "y": 23,
+        "w": 8,
         "h": 9
       }
     },
@@ -349,11 +378,239 @@
       },
       "id": 10,
       "gridPos": {
-        "x": 0,
-        "y": 51,
-        "w": 24,
+        "x": 16,
+        "y": 23,
+        "w": 8,
         "h": 9
       }
+    },
+    {
+      "id": 11,
+      "title": "Conta · custo faturado MTD (USD)",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Não configurado / sem dados",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 account_cost_month_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "NOVA FinOps ECS. Custos ausentes permanecem sem dados; Calculator só lê workload estimate existente."
+    },
+    {
+      "id": 12,
+      "title": "Cobertura de custos tagueados (%)",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 17,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Não configurado / sem dados",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 tag_coverage_pct"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "NOVA FinOps ECS. Custos ausentes permanecem sem dados; Calculator só lê workload estimate existente."
+    },
+    {
+      "id": 13,
+      "title": "Atraso dos dados de billing (dias)",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d",
+          "noValue": "Não configurado / sem dados",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 billing_lag_days"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "NOVA FinOps ECS. Custos ausentes permanecem sem dados; Calculator só lê workload estimate existente."
+    },
+    {
+      "id": 14,
+      "title": "AWS Pricing Calculator · estimativa (USD)",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 17,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Não configurado / sem dados",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 calculator_estimate_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "NOVA FinOps ECS. Custos ausentes permanecem sem dados; Calculator só lê workload estimate existente."
     }
   ]
 }
