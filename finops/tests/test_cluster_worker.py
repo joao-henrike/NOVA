@@ -101,9 +101,11 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         client = FakeCostExplorer()
         result = worker.native_cost_forecast(
             client,"123456789012",90.0,dt.date(2026,12,10))
-        self.assertEqual(result["nova.d28.forecast_month_usd"],153.0)
-        self.assertEqual(result["nova.d28.forecast_month_p85_lower_usd"],138.0)
-        self.assertEqual(result["nova.d28.forecast_month_p85_upper_usd"],168.0)
+        self.assertEqual(result["nova.d28.account_forecast_month_usd"],153.0)
+        self.assertEqual(result["nova.d28.account_forecast_month_p85_lower_usd"],138.0)
+        self.assertEqual(result["nova.d28.account_forecast_month_p85_upper_usd"],168.0)
+        self.assertEqual(client.request["Filter"]["Dimensions"]["Key"],"LINKED_ACCOUNT")
+        self.assertNotIn("Tags",client.request["Filter"])
         self.assertEqual(client.request["Granularity"],"DAILY")
         self.assertEqual(client.request["PredictionIntervalLevel"],85)
         self.assertEqual(client.request["BillingViewArn"],
