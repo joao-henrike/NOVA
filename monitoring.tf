@@ -356,6 +356,66 @@ resource "aws_iam_role_policy" "ecs_monitoring_metrics" {
   })
 }
 
+
+# The FinOps sidecar uses the task role's temporary credentials and read-only APIs.
+# It cannot create budgets/estimates or change ECS capacity.
+resource "aws_iam_role_policy" "ecs_finops_readonly" {
+  name = "${local.name}-ecs-finops-readonly"
+  role = aws_iam_role.ecs_monitoring_task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadLinkedAccountBilling"
+        Effect   = "Allow"
+        Action   = ["ce:GetCostAndUsage"]
+        Resource = "*"
+      },
+      {
+        Sid      = "ReadPublicOnDemandPrices"
+        Effect   = "Allow"
+        Action   = ["pricing:GetProducts"]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+        }
+      },
+      {
+        Sid      = "ReadExistingCalculatorEstimate"
+        Effect   = "Allow"
+        Action   = ["bcm-pricing-calculator:GetWorkloadEstimate"]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+        }
+      },
+      {
+        Sid    = "ReadEcsRuntimeCapacity"
+        Effect = "Allow"
+        Action = [
+          "ecs:DescribeServices",
+          "ecs:ListTasks",
+          "ecs:DescribeTasks",
+          "ecs:DescribeTaskDefinition"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = var.aws_region }
+        }
+      },
+      {
+        Sid      = "ReadEcsScalingMinimums"
+        Effect   = "Allow"
+        Action   = ["application-autoscaling:DescribeScalableTargets"]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = var.aws_region }
+        }
+      }
+    ]
+  })
+}
+
 # Keep the full dashboard catalog outside the ECS task-definition size limit.
 locals {
   nova_original_dashboards_json = jsonencode([
@@ -487,6 +547,10 @@ resource "aws_ecs_task_definition" "monitoring" {
 
   volume {
     name = "monitoring-bootstrap-tmp"
+  }
+
+  volume {
+    name = "finops-collector-tmp"
   }
 
   dynamic "volume" {
@@ -986,10 +1050,79 @@ resource "aws_ecs_task_definition" "monitoring" {
         retries     = 3
         startPeriod = 300
       }
+    },
+    {
+      # Dedicated read-only FinOps worker. The Lambda Python base image ships
+      # boto3; ECS overrides its Lambda entrypoint and uses it as a Python runtime.
+      name      = "finops-collector"
+      image     = "public.ecr.aws/lambda/python:3.12"
+      essential = false
+      cpu       = 0
+      memory    = 512
+
+      readonlyRootFilesystem = true
+      mountPoints = [{
+        sourceVolume  = "finops-collector-tmp"
+        containerPath = "/tmp"
+        readOnly      = false
+      }]
+
+      restartPolicy = {
+        enabled              = true
+        restartAttemptPeriod = 60
+      }
+
+      entryPoint = ["/var/lang/bin/python3.12", "-c"]
+      command = [
+        "import base64,gzip,os; exec(compile(gzip.decompress(base64.b64decode(os.environ['NOVA_FINOPS_WORKER_GZIP_B64'])), '<nova-finops-worker>', 'exec'))"
+      ]
+
+      environment = [
+        { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
+        { name = "NOVA_FINOPS_WORKER_GZIP_B64", value = base64gzip(file("${path.module}/finops/cluster_worker.py")) },
+        { name = "NOVA_FINOPS_REGION", value = var.aws_region },
+        { name = "NOVA_FINOPS_ACCOUNT_ID", value = data.aws_caller_identity.current.account_id },
+        { name = "NOVA_FINOPS_CLUSTER", value = aws_ecs_cluster.this.name },
+        { name = "NOVA_FINOPS_PROJECT", value = var.project_name },
+        { name = "NOVA_FINOPS_ENVIRONMENT", value = var.environment },
+        { name = "NOVA_FINOPS_RESOURCE_PREFIX", value = local.name },
+        { name = "NOVA_FINOPS_COLLECTION_SECONDS", value = tostring(var.finops_collection_interval_seconds) },
+        { name = "NOVA_FINOPS_BILLING_SECONDS", value = "3600" },
+        { name = "NOVA_FINOPS_MONTHLY_BUDGET_USD", value = tostring(var.finops_monthly_budget_usd) },
+        { name = "NOVA_FINOPS_CALCULATOR_ESTIMATE_ID", value = var.finops_calculator_estimate_id },
+        { name = "NOVA_FINOPS_APP_DB_ID", value = aws_db_instance.this.identifier },
+        { name = "NOVA_FINOPS_MONITORING_DB_ID", value = aws_db_instance.monitoring.identifier },
+        { name = "NOVA_FINOPS_ZABBIX_SENDER", value = "127.0.0.1" }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.finops.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "finops-collector"
+        }
+      }
+
+      dependsOn = [
+        { containerName = "monitoring-bootstrap", condition = "HEALTHY" }
+      ]
+
+      healthCheck = {
+        command     = ["CMD-SHELL", "test -f /tmp/nova-finops-ready && test $(( $(date +%s) - $(stat -c %Y /tmp/nova-finops-ready) )) -lt 3600"]
+        interval    = 60
+        timeout     = 10
+        retries     = 3
+        startPeriod = 300
+      }
     }
   ])
 
-  depends_on = [aws_secretsmanager_secret_version.grafana_admin]
+  depends_on = [
+    aws_secretsmanager_secret_version.grafana_admin,
+    aws_iam_role_policy.ecs_finops_readonly,
+    aws_cloudwatch_log_group.finops
+  ]
 
   tags = merge(local.global_tags, {
     Name      = "${local.name}-monitoring-task"
@@ -1041,6 +1174,8 @@ resource "aws_ecs_service" "monitoring" {
   depends_on = [
     aws_iam_role_policy.ecs_monitoring_execution,
     aws_iam_role_policy.ecs_monitoring_metrics,
+    aws_iam_role_policy.ecs_finops_readonly,
+    aws_cloudwatch_log_group.finops,
     aws_secretsmanager_secret_version.grafana_admin,
   ]
 
