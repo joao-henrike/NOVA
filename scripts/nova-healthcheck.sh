@@ -248,7 +248,7 @@ if [[ -n "$VPC_ID" ]]; then
 else
   warn 'VPC e NAT Gateways' 'ALB nao retornou VPC ID'
 fi
-for group in "/ecs/${BASE_NAME}/frontend" "/ecs/${BASE_NAME}/backend" "$LOG_GROUP"; do
+for group in "/ecs/${BASE_NAME}/frontend" "/ecs/${BASE_NAME}/backend" "$LOG_GROUP" "/ecs/${BASE_NAME}/finops"; do
   lg="$(aws_json logs describe-log-groups --log-group-name-prefix "$group")" || lg=''
   if [[ -n "$lg" ]] && jq -e --arg g "$group" '.logGroups[]? | select(.logGroupName==$g)' <<<"$lg" >/dev/null 2>&1; then
     ok 'CloudWatch Logs' "$group"
@@ -272,6 +272,24 @@ if [[ -n "${monitor_task:-}" ]]; then
   fi
 else
   bad 'Bootstrap NOVA' 'Nao existe tarefa atual de monitoramento RUNNING'
+fi
+
+section 'FINOPS COLETOR CONTINUO (TAREFA ATUAL)'
+if [[ -n "${monitor_task:-}" ]]; then
+  finops_task_id="${monitor_task##*/}"
+  finops_stream="finops-collector/finops-collector/$finops_task_id"
+  finops_logs="$(aws_json logs get-log-events --log-group-name "/ecs/${BASE_NAME}/finops" --log-stream-name "$finops_stream" --start-from-head false --limit 100)" || finops_logs=''
+  if [[ -z "$finops_logs" ]]; then
+    warn 'FinOps NOVA' 'Log stream da tarefa atual indisponivel'
+  elif jq -e '.events[]?.message | try fromjson | select(.event=="nova_finops_cycle" and (.metrics_sent // 0)>0)' <<<"$finops_logs" >/dev/null 2>&1; then
+    ok 'FinOps NOVA' "Ciclo de coleta enviou metricas na tarefa $finops_task_id"
+  elif jq -e '.events[]?.message | contains("nova_finops_cycle")' <<<"$finops_logs" >/dev/null 2>&1; then
+    warn 'FinOps NOVA' 'Ciclo executou, mas ainda nao publicou amostras numericas'
+  else
+    warn 'FinOps NOVA' 'Sem ciclo de coleta registrado na tarefa atual'
+  fi
+else
+  warn 'FinOps NOVA' 'Tarefa de monitoramento indisponivel'
 fi
 
 section 'ECR (IMAGENS DISPONIVEIS)'
