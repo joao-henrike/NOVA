@@ -1119,11 +1119,11 @@ resource "aws_ecs_task_definition" "monitoring" {
       ]
 
       healthCheck = {
-        command     = ["CMD-SHELL", "test -f /tmp/nova-finops-ready && test $(( $(date +%s) - $(stat -c %Y /tmp/nova-finops-ready) )) -lt 3600"]
+        command     = ["CMD-SHELL", "test -f /tmp/nova-finops-ready && test $(( $(date +%s) - $(stat -c %Y /tmp/nova-finops-ready) )) -lt ${var.finops_collection_interval_seconds * 2}"]
         interval    = 60
         timeout     = 10
         retries     = 3
-        startPeriod = 900
+        startPeriod = 300
       }
     }
   ])
