@@ -267,7 +267,10 @@ data "aws_iam_policy_document" "ecs_monitoring_execution_permissions" {
     sid       = "WriteMonitoringLogs"
     effect    = "Allow"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["${aws_cloudwatch_log_group.monitoring.arn}:*"]
+    resources = [
+      "${aws_cloudwatch_log_group.monitoring.arn}:*",
+      "${aws_cloudwatch_log_group.finops.arn}:*"
+    ]
   }
 
   statement {
