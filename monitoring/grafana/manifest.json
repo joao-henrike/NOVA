@@ -276,10 +276,10 @@
       "path": "dashboards/06-finops/28-finops-global.json",
       "category": "06-finops",
       "requirements": 13,
-      "panels": 10,
+      "panels": 14,
       "cloudwatch": 0,
       "zabbixExisting": 0,
-      "zabbixPending": 5
+      "zabbixPending": 1
     },
     {
       "uid": "nova-29-finops-resources",
@@ -289,7 +289,7 @@
       "panels": 76,
       "cloudwatch": 64,
       "zabbixExisting": 0,
-      "zabbixPending": 7
+      "zabbixPending": 0
     },
     {
       "uid": "nova-30-finops-optimization",
@@ -299,15 +299,15 @@
       "panels": 46,
       "cloudwatch": 34,
       "zabbixExisting": 0,
-      "zabbixPending": 6
+      "zabbixPending": 2
     }
   ],
   "totals": {
     "dashboards": 30,
     "requirements": 506,
-    "panels": 789,
+    "panels": 793,
     "cloudwatch": 458,
     "zabbixExisting": 8,
-    "zabbixPending": 151
+    "zabbixPending": 136
   }
 }
