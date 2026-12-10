@@ -17,6 +17,10 @@ make_plan aws_vpc_security_group_egress_rule.frontend_ecr_https '["delete"]'; fa
 make_plan aws_vpc_security_group_egress_rule.frontend_unrestricted '["create"]'; fail "unreviewed frontend outbound rule"
 
 make_plan aws_ecs_task_definition.monitoring '["create","delete"]'; pass "monitoring revision"
+make_plan aws_iam_role_policy.ecs_finops_readonly '["create"]'; pass "FinOps read-only task role policy"
+make_plan aws_iam_role_policy.ecs_finops_readonly '["delete"]'; fail "FinOps permission policy deletion"
+make_plan aws_cloudwatch_log_group.finops '["create"]'; pass "FinOps collector log group"
+make_plan aws_cloudwatch_log_group.finops '["delete"]'; fail "FinOps collector log group deletion"
 make_plan aws_ecs_service.backend '["update"]'; pass "service update"
 make_plan aws_ecs_service.backend '["delete"]'; fail "service deletion"
 # New incident resources require complete exact attributes, never address alone.
