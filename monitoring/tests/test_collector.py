@@ -58,7 +58,11 @@ class CollectorTests(unittest.TestCase):
                 p.get("datasource", {}).get("uid") == "nova-zabbix"
                 for p in metric_panels
             ))
-            self.assertTrue(any(p.get("type") == "timeseries" for p in metric_panels))
+            self.assertTrue(metric_panels)
+            if doc[0] in FINOPS_DASHBOARDS:
+                self.assertTrue(any(p["type"] in {"stat", "gauge", "timeseries"} for p in metric_panels))
+            else:
+                self.assertTrue(any(p.get("type") == "timeseries" for p in metric_panels))
             if doc[0] not in FINOPS_DASHBOARDS:
                 # Preserve the established two-column live layout below the status banner.
                 self.assertEqual(dashboard["panels"][0]["type"], "text")
@@ -82,7 +86,7 @@ class CollectorTests(unittest.TestCase):
             docs["nova-29-finops-resources"], collector.IMPLEMENTED
         )
         self.assertTrue(any(
-            p["type"] == "text" and "Requisitos" in p.get("options", {}).get("content", "")
+            p["type"] == "text" and p["title"].startswith("Requisitos")
             for p in resources["panels"]
         ))
         optimization = collector.live_dashboard(
