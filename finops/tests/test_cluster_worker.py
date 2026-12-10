@@ -14,6 +14,47 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(value["And"][2]["Tags"]["Key"], "Environment")
         self.assertEqual(value["And"][2]["Tags"]["Values"], ["dev"])
 
+    def test_cost_explorer_reader_uses_explicit_next_page_token(self):
+        class FakeCostExplorer:
+            def __init__(self):
+                self.requests = []
+
+            def get_cost_and_usage(self, **kwargs):
+                self.requests.append(kwargs)
+                if len(self.requests) == 1:
+                    return {
+                        "ResultsByTime": [{
+                            "TimePeriod": {"Start": "2026-12-09", "End": "2026-12-10"},
+                            "Estimated": False,
+                            "Groups": [{
+                                "Keys": ["Amazon Relational Database Service", "USE1-DB"],
+                                "Metrics": {"UnblendedCost": {"Amount": "2.25"}},
+                            }],
+                        }],
+                        "NextPageToken": "next-page",
+                    }
+                return {
+                    "ResultsByTime": [{
+                        "TimePeriod": {"Start": "2026-12-09", "End": "2026-12-10"},
+                        "Estimated": False,
+                        "Groups": [{
+                            "Keys": ["Elastic Load Balancing", "USE1-ALB"],
+                            "Metrics": {"UnblendedCost": {"Amount": "1.50"}},
+                        }],
+                    }]
+                }
+
+        client = FakeCostExplorer()
+        rows, periods = worker.read_cost_rows(
+            client, dt.date(2026, 12, 1), dt.date(2026, 12, 11),
+            worker.account_filter("123456789012"),
+        )
+        self.assertEqual(len(client.requests), 2)
+        self.assertNotIn("NextPageToken", client.requests[0])
+        self.assertEqual(client.requests[1]["NextPageToken"], "next-page")
+        self.assertEqual([row["amount"] for row in rows], [2.25, 1.5])
+        self.assertFalse(periods[dt.date(2026, 12, 9)])
+
     def test_empty_tagged_scope_does_not_publish_zero_project_cost(self):
         today = dt.date(2026, 12, 10)
         result = worker.summarize_costs(
