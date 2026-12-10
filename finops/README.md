@@ -166,7 +166,9 @@ IOPS, transfer, and other usage-specific dimensions. The monitoring
 run-rate and potential savings are clearly estimates, not realized savings.
 
 Cost Explorer's native daily forecast is preferred for the remaining month,
-with an 85% confidence interval added to actual month-to-date spend. A seven-day
+with daily 85% prediction bounds added to actual month-to-date spend. Summing
+those daily bounds produces a component-wise envelope, not a joint 85%
+month-level confidence interval. A seven-day
 rolling estimate is used only when the native forecast is unavailable. Anomaly
 counts are read from Cost Anomaly Detection only when an existing monitor ARN
 is configured using `finops_cost_anomaly_monitor_arn`.
