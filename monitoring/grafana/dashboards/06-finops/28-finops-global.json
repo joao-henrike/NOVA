@@ -23,7 +23,7 @@
     "list": []
   },
   "links": [],
-  "description": "NOVA FinOps global: faturamento real do Cost Explorer, projeção, cobertura de tags, estimativa Calculator e referência de orçamento. Ausência de dados não é custo zero.",
+  "description": "NOVA FinOps global: custo faturado por Cost Explorer, projeção com intervalo de confiança, tag coverage, AWS Pricing Calculator estimate e anomalias em monitor preexistente. Ausência de dados nunca vira custo zero.",
   "panels": [
     {
       "title": "Estado da integração",
@@ -274,9 +274,9 @@
       }
     },
     {
-      "title": "PENDENTE | Anomalias de custo (AWS Cost Anomaly Detection)",
-      "description": "Pendente: requer monitor AWS Cost Anomaly Detection e integração read-only de anomalias. Este painel não representa alertas nem anomalias simuladas.",
-      "type": "timeseries",
+      "title": "Anomalias detectadas no mês (monitor AWS opcional)",
+      "description": "Leitura de anomalias por Cost Explorer GetAnomalies. Configure finops_cost_anomaly_monitor_arn com um monitor preexistente; NOVA não cria monitores.",
+      "type": "stat",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
         "uid": "nova-zabbix"
@@ -284,7 +284,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Sem dados",
+          "noValue": "Configure um monitor ARN",
           "custom": {
             "spanNulls": false
           }
@@ -292,10 +292,17 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
       },
       "targets": [
         {
@@ -329,7 +336,7 @@
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Fontes e semântica**  \n• Cost Explorer: conta vinculada exata; consulta no máximo horária. Billing tem atraso.  \n• Projeto: somente linhas identificadas pelas tags Project/Environment; ausência de tags não vira US$ 0.  \n• Calculator: somente leitura de uma estimativa existente configurada por UUID.  \n• Budget: valor de referência opcional, não cria AWS Budget nem limita gastos.  \n• Pricing: preço público On-Demand; descontos, créditos e itens não correspondentes ficam fora."
+        "content": "**Fontes e semântica**  \n• Cost Explorer: conta vinculada exata; consulta no máximo horária. Billing tem atraso.  \n• Projeto: somente linhas identificadas pelas tags Project/Environment; ausência de tags não vira US$ 0.  \n• Calculator: somente leitura de uma estimativa existente configurada por UUID.  \n• Budget: valor de referência opcional, não cria AWS Budget nem limita gastos.  \n• Pricing: preço público On-Demand; descontos, créditos e itens não correspondentes ficam fora.  \n• Projeção: AWS Cost Explorer Forecast com intervalo de confiança de 85%; fallback rolling só quando a API não tem histórico suficiente.  \n• Anomalias: GetAnomalies em monitor preexistente; sem ARN configurado, o painel explicita a configuração pendente."
       },
       "id": 7,
       "gridPos": {
@@ -349,7 +356,7 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 28,
         "w": 8,
         "h": 9
       }
@@ -364,7 +371,7 @@
       "id": 9,
       "gridPos": {
         "x": 8,
-        "y": 23,
+        "y": 28,
         "w": 8,
         "h": 9
       }
@@ -379,7 +386,7 @@
       "id": 10,
       "gridPos": {
         "x": 16,
-        "y": 23,
+        "y": 28,
         "w": 8,
         "h": 9
       }
@@ -611,6 +618,120 @@
         }
       ],
       "description": "NOVA FinOps ECS. Custos ausentes permanecem sem dados; Calculator só lê workload estimate existente."
+    },
+    {
+      "id": 15,
+      "title": "Projeção mensal · limite inferior 85% (USD)",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "API de previsão sem intervalo",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 forecast_month_p85_lower_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "AWS Cost Explorer Forecast; valor inclui o MTD observado mais a previsão para os dias restantes do mês."
+    },
+    {
+      "id": 16,
+      "title": "Projeção mensal · limite superior 85% (USD)",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 22,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "API de previsão sem intervalo",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 forecast_month_p85_upper_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "AWS Cost Explorer Forecast; valor inclui o MTD observado mais a previsão para os dias restantes do mês."
     }
   ]
 }
