@@ -395,12 +395,12 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           }
         },
         {
-          Sid    = "ListTasksOnlyInNOVACluster"
-          Effect = "Allow"
-          Action = ["ecs:ListTasks"]
+          Sid      = "ListTasksOnlyInNOVACluster"
+          Effect   = "Allow"
+          Action   = ["ecs:ListTasks"]
           Resource = "*"
           Condition = {
-            ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
+            ArnEquals    = { "ecs:cluster" = aws_ecs_cluster.this.arn }
             StringEquals = { "aws:RequestedRegion" = var.aws_region }
           }
         },
@@ -431,9 +431,9 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           }
         },
         {
-          Sid    = "ReadTaskDefinitionMetadata"
-          Effect = "Allow"
-          Action = ["ecs:DescribeTaskDefinition"]
+          Sid      = "ReadTaskDefinitionMetadata"
+          Effect   = "Allow"
+          Action   = ["ecs:DescribeTaskDefinition"]
           Resource = "*"
           Condition = {
             StringEquals = { "aws:RequestedRegion" = var.aws_region }
