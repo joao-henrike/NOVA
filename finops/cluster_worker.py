@@ -254,14 +254,14 @@ def capacity_recommendations(clients, usage, rates, cluster, now):
             continue
         reducible = max(0,int(service.get("runningCount",0))-int(targets[0]["MinCapacity"]))
         definition = usage["definitions"].get(service.get("taskDefinition"))
-        if not reducible or not definition:
+        if not definition:
             continue
         cpu = cw_average(clients["cloudwatch"],"CPUUtilization",cluster,name,now)
         memory = cw_average(clients["cloudwatch"],"MemoryUtilization",cluster,name,now)
         if cpu is None or memory is None:
             continue
         observed += 1
-        if cpu >= 5.0 or memory >= 10.0:
+        if reducible <= 0 or cpu >= 5.0 or memory >= 10.0:
             continue
         idle += reducible
         arch = definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64").lower()
@@ -269,7 +269,8 @@ def capacity_recommendations(clients, usage, rates, cluster, now):
         task_cpu,task_mem = number(definition.get("cpu")),number(definition.get("memory"))
         if all(v is not None for v in (vcpu,gib,task_cpu,task_mem)):
             savings += reducible*730.0*(task_cpu/1024.0*vcpu+task_mem/1024.0*gib)
-    return (idle,savings) if observed else (None,None)
+    # Publish only when both frontend and backend produced comparable observations.
+    return (idle,savings) if observed == 2 else (None,None)
 
 def calculator_estimate(identifier):
     if not identifier:
@@ -340,25 +341,38 @@ def cycle(api,state,now):
         print("NOVA FinOps ECS unavailable: "+type(exc).__name__,flush=True)
 
     if clock-state["billing_at"]>=BILLING_INTERVAL:
+        # Advance the hourly limiter even on API errors. A broken tag filter or
+        # billing permission must not trigger a Cost Explorer request every 15m.
+        state["billing_at"]=clock
+        today=now.date()
+        start,end=month_start(today),today+dt.timedelta(days=1)
+        account_rows,account_days=[],{}
+        project_rows,project_days=[],{}
         try:
-            today=now.date()
-            account_rows,account_days=read_cost_rows(api["ce"],month_start(today),today+dt.timedelta(days=1),account_filter(ACCOUNT))
-            project_rows,project_days=read_cost_rows(api["ce"],month_start(today),today+dt.timedelta(days=1),project_filter(ACCOUNT))
-            metrics.update(summarize_costs(account_rows,account_days,project_rows,project_days,today,BUDGET_USD))
-            if CALCULATOR_ID:
-                try:
-                    estimate=calculator_estimate(CALCULATOR_ID)
-                    if estimate is not None:
-                        metrics["nova.d28.calculator_estimate_usd"]=estimate
-                except Exception as exc:
-                    print("NOVA FinOps Calculator unavailable: "+type(exc).__name__,flush=True)
-            state["billing_at"]=clock
-            print(json.dumps({"event":"nova_finops_billing_refresh","account_groups":len(account_rows),
-                              "project_groups":len(project_rows),
-                              "project_scope":"available" if project_rows else "unavailable_or_untagged",
-                              "timestamp":clock}),flush=True)
+            account_rows,account_days=read_cost_rows(api["ce"],start,end,account_filter(ACCOUNT))
+            account_mtd=sum(row["amount"] for row in account_rows if start<=row["day"]<=today)
+            if account_days:
+                metrics["nova.d28.account_cost_month_usd"]=account_mtd
         except Exception as exc:
-            print("NOVA FinOps Cost Explorer unavailable: "+type(exc).__name__,flush=True)
+            print("NOVA FinOps account billing unavailable: "+type(exc).__name__,flush=True)
+        try:
+            project_rows,project_days=read_cost_rows(api["ce"],start,end,project_filter(ACCOUNT))
+            metrics.update(summarize_costs(account_rows,account_days,project_rows,project_days,today,BUDGET_USD))
+        except Exception as exc:
+            print("NOVA FinOps tagged project billing unavailable: "+type(exc).__name__,flush=True)
+        if CALCULATOR_ID:
+            try:
+                estimate=calculator_estimate(CALCULATOR_ID)
+                if estimate is not None:
+                    metrics["nova.d28.calculator_estimate_usd"]=estimate
+            except Exception as exc:
+                print("NOVA FinOps Calculator unavailable: "+type(exc).__name__,flush=True)
+        print(json.dumps({"event":"nova_finops_billing_refresh",
+                          "account_groups":len(account_rows),
+                          "project_groups":len(project_rows),
+                          "account_scope":"available" if account_days else "unavailable",
+                          "project_scope":"available" if project_rows else "untagged_or_unavailable",
+                          "timestamp":clock}),flush=True)
 
     if clock-state["pricing_at"]>=86400:
         try:
