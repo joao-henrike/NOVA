@@ -190,6 +190,16 @@ dashboard.
   reference in Grafana. It does not create an AWS Budget or enforce a hard cap;
   the existing managed Budget Terraform feature remains separately opt-in.
 
+
+**IAM boundary:** ECS task-role credentials are shared by every container in
+the same task. The FinOps read-only statements are added to the existing
+monitoring task role, so the worker also inherits the current monitoring
+read-only permissions (CloudWatch, RDS/EC2 inventory, the encrypted Grafana
+dashboard bundle and project ECR metadata). The role has no Secrets Manager
+read permission and the worker does not receive database passwords. This
+avoids a second Fargate service and a new Zabbix network endpoint. A separate
+task/service would be required if FinOps later needs a distinct IAM principal.
+
 The ECS task role grants read-only APIs for Cost Explorer, Price List,
 Pricing Calculator estimate retrieval, ECS inventory, and Application Auto
 Scaling minimums. The sidecar has no credentials for secret retrieval,
