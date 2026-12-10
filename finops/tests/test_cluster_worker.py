@@ -162,6 +162,63 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
             ("NOVA-D29","nova.d29.fargate_vcpu_hours","1.5"),
         ])
 
+    def test_capacity_estimate_is_missing_when_public_rates_are_unavailable(self):
+        now = dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)
+        cluster = "cloudstart-dev-cluster"
+        services = {}
+        definitions = {}
+        for name in ("frontend", "backend"):
+            service_name = "cloudstart-dev-" + name
+            definition_arn = "task-definition/" + name
+            services[service_name] = {
+                "runningCount": 2,
+                "taskDefinition": definition_arn,
+            }
+            definitions[definition_arn] = {"cpu": "256", "memory": "512"}
+        class FakeAutoscaling:
+            def describe_scalable_targets(self, **kwargs):
+                return {"ScalableTargets": [{"MinCapacity": 1}]}
+        class FakeCloudWatch:
+            def get_metric_statistics(self, **kwargs):
+                return {"Datapoints": [{"Average": 1.0}]}
+        clients = {"autoscaling": FakeAutoscaling(), "cloudwatch": FakeCloudWatch()}
+        usage = {"services": services, "definitions": definitions}
+        idle, savings = worker.capacity_recommendations(
+            clients, usage, {}, cluster, now
+        )
+        self.assertEqual(idle, 2)
+        self.assertIsNone(savings)
+
+    def test_capacity_savings_only_use_price_complete_for_both_services(self):
+        now = dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)
+        cluster = "cloudstart-dev-cluster"
+        services = {}
+        definitions = {}
+        rates = {}
+        for name in ("frontend", "backend"):
+            service_name = "cloudstart-dev-" + name
+            definition_arn = "task-definition/" + name
+            services[service_name] = {
+                "runningCount": 2,
+                "taskDefinition": definition_arn,
+            }
+            definitions[definition_arn] = {"cpu": "256", "memory": "512"}
+            rates["fargate_x86_64_vcpu"] = 0.04
+            rates["fargate_x86_64_gib"] = 0.004
+        class FakeAutoscaling:
+            def describe_scalable_targets(self, **kwargs):
+                return {"ScalableTargets": [{"MinCapacity": 1}]}
+        class FakeCloudWatch:
+            def get_metric_statistics(self, **kwargs):
+                return {"Datapoints": [{"Average": 1.0}]}
+        clients = {"autoscaling": FakeAutoscaling(), "cloudwatch": FakeCloudWatch()}
+        usage = {"services": services, "definitions": definitions}
+        idle, savings = worker.capacity_recommendations(
+            clients, usage, rates, cluster, now
+        )
+        self.assertEqual(idle, 2)
+        self.assertAlmostEqual(savings, 730.0 * (0.25 * 0.04 + 0.5 * 0.004) * 2)
+
     def test_calculator_is_read_only_and_capacity_changes_are_not_called(self):
         from pathlib import Path
         source = Path("finops/cluster_worker.py").read_text()
