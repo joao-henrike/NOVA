@@ -180,7 +180,7 @@
     "list": []
   },
   "links": [],
-  "description": "NOVA FinOps resource breakdown: capacidade Fargate observada e custos faturados por serviço/usage type. Valores ausentes não são estimados como zero.",
+  "description": "NOVA FinOps resource breakdown: capacidade Fargate observada e custos faturados por serviço/usage type. Valores ausentes não são estimados como zero. Fargate sample cost is a public On-Demand estimate for the collection interval, not an invoice value.",
   "panels": [
     {
       "title": "Estado da integração",
@@ -4550,6 +4550,58 @@
         "w": 24,
         "h": 9
       }
+    },
+    {
+      "id": 77,
+      "title": "Fargate · custo estimado desta amostra (USD)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 285,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Aguardando preço público exato",
+          "decimals": 5,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D29"
+          },
+          "item": {
+            "filter": "NOVA 29 fargate_cost_estimated_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      },
+      "description": "Estimativa do custo de vCPU/GiB Fargate para a amostra do intervalo de coleta, usando tarifas públicas On-Demand exatas. Não é custo faturado; se houver arquiteturas/tarifas ambíguas, permanece sem dados."
     }
   ]
 }
