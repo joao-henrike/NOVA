@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Read-only NOVA FinOps ECS worker. Publishes verified samples to Zabbix."""
+from __future__ import annotations
+
+import calendar
+import datetime as dt
+import json
+import math
+import os
+import re
+import socket
+import statistics
+import struct
+import time
+
+def number(value):
+    try:
+        value = float(value)
+        return value if math.isfinite(value) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+REGION = os.getenv("NOVA_FINOPS_REGION", "us-east-1")
+ACCOUNT = os.getenv("NOVA_FINOPS_ACCOUNT_ID", "")
+PROJECT = os.getenv("NOVA_FINOPS_PROJECT", "cloudstart")
+ENVIRONMENT = os.getenv("NOVA_FINOPS_ENVIRONMENT", "dev")
+PREFIX = os.getenv("NOVA_FINOPS_RESOURCE_PREFIX", "cloudstart-dev")
+CLUSTER = os.getenv("NOVA_FINOPS_CLUSTER", PREFIX + "-cluster")
+SERVICES = tuple(PREFIX + "-" + n for n in ("frontend", "backend", "monitoring"))
+APP_DB = os.getenv("NOVA_FINOPS_APP_DB_ID", PREFIX + "-db")
+MONITORING_DB = os.getenv("NOVA_FINOPS_MONITORING_DB_ID", PREFIX + "-monitoring-db")
+CALCULATOR_ID = os.getenv("NOVA_FINOPS_CALCULATOR_ESTIMATE_ID", "").strip()
+BUDGET_USD = number(os.getenv("NOVA_FINOPS_MONTHLY_BUDGET_USD", "0")) or 0.0
+INTERVAL = max(300, min(3600, int(os.getenv("NOVA_FINOPS_COLLECTION_SECONDS", "900"))))
+BILLING_INTERVAL = max(3600, int(os.getenv("NOVA_FINOPS_BILLING_SECONDS", "3600")))
+SENDER_HOST = os.getenv("NOVA_FINOPS_ZABBIX_SENDER", "127.0.0.1")
+LOCATION = "US East (N. Virginia)"
+UTC = dt.timezone.utc
+
+def as_date(value):
+    return value.date() if isinstance(value, dt.datetime) else (
+        value if isinstance(value, dt.date) else dt.date.fromisoformat(str(value))
+    )
+
+def month_start(day):
+    return day.replace(day=1)
+
+def account_filter(account):
+    return {"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": [account], "MatchOptions": ["EQUALS"]}}
+
+def project_filter(account):
+    return {"And": [
+        account_filter(account),
+        {"Tags": {"Key": "Project", "Values": [PROJECT], "MatchOptions": ["EQUALS"]}},
+        {"Tags": {"Key": "Environment", "Values": [ENVIRONMENT], "MatchOptions": ["EQUALS"]}},
+    ]}
+
+def read_cost_rows(client, start, end, filter_expression):
+    rows, estimated = [], {}
+    paginator = client.get_paginator("get_cost_and_usage")
+    for page in paginator.paginate(
+        TimePeriod={"Start": start.isoformat(), "End": end.isoformat()},
+        Granularity="DAILY", Metrics=["UnblendedCost"],
+        GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"},
+                 {"Type": "DIMENSION", "Key": "USAGE_TYPE"}],
+        Filter=filter_expression,
+    ):
+        for period in page.get("ResultsByTime", []):
+            day = as_date(period["TimePeriod"]["Start"])
+            estimated[day] = bool(period.get("Estimated", True))
+            for group in period.get("Groups", []):
+                keys = group.get("Keys", [])
+                amount = number(group.get("Metrics", {}).get("UnblendedCost", {}).get("Amount"))
+                if len(keys) == 2 and amount is not None:
+                    rows.append({"day": day, "service": str(keys[0]),
+                                 "usage": str(keys[1]), "amount": amount})
+    return rows, estimated
+
+def forecast_month(mtd, daily, estimated, today):
+    complete = sorted(d for d, is_estimated in estimated.items()
+                      if d < today and not is_estimated)[-7:]
+    if len(complete) < 3:
+        return None
+    average = statistics.fmean(daily.get(d, 0.0) for d in complete)
+    remaining = calendar.monthrange(today.year, today.month)[1] - today.day
+    result = mtd + average * max(0, remaining)
+    return result if math.isfinite(result) and result >= 0 else None
+
+def summarize_costs(account_rows, account_days, project_rows, project_days, today, budget=0.0):
+    metrics = {}
+    start = month_start(today)
+    account_mtd = sum(r["amount"] for r in account_rows if start <= r["day"] <= today)
+    if account_days:
+        metrics["nova.d28.account_cost_month_usd"] = account_mtd
+
+    # Empty tagged scope can mean tags are not activated. Never turn it into $0.
+    if not project_rows:
+        return metrics
+
+    daily = {d: 0.0 for d in project_days}
+    by_service, nat = {}, []
+    for row in project_rows:
+        if start <= row["day"] <= today:
+            daily[row["day"]] = daily.get(row["day"], 0.0) + row["amount"]
+            service, usage = row["service"].lower(), row["usage"].lower()
+            by_service[service] = by_service.get(service, 0.0) + row["amount"]
+            if "natgateway" in usage or "nat-gateway" in usage:
+                nat.append(row["amount"])
+
+    mtd = sum(v for d, v in daily.items() if start <= d <= today)
+    yesterday = today - dt.timedelta(days=1)
+    if yesterday in project_days:
+        metrics["nova.d28.cost_daily_usd"] = daily.get(yesterday, 0.0)
+    metrics["nova.d28.cost_month_usd"] = mtd
+    projection = forecast_month(mtd, daily, project_days, today)
+    if projection is not None:
+        metrics["nova.d28.forecast_month_usd"] = projection
+    if budget > 0:
+        metrics["nova.d28.budget_used_pct"] = 100.0 * mtd / budget
+    if account_days and account_mtd > 0:
+        metrics["nova.d28.tag_coverage_pct"] = min(100.0, max(0.0, 100.0 * mtd / account_mtd))
+
+    def service_cost(predicate):
+        values = [amount for service, amount in by_service.items() if predicate(service)]
+        return sum(values) if values else None
+
+    for key, predicate in (
+        ("nova.d29.rds_cost_usd", lambda s: "relational database service" in s),
+        ("nova.d29.alb_cost_usd", lambda s: "elastic load balancing" in s),
+        ("nova.d29.ecr_cost_usd", lambda s: "elastic container registry" in s),
+        # Cost Explorer reports CloudWatch as an aggregate, not Logs-only.
+        ("nova.d29.cloudwatch_cost_usd", lambda s: "amazon cloudwatch" in s),
+    ):
+        amount = service_cost(predicate)
+        if amount is not None:
+            metrics[key] = amount
+    if nat:
+        metrics["nova.d29.nat_cost_usd"] = sum(nat)
+
+    complete = [d for d, est in project_days.items() if d < today and not est]
+    if complete:
+        metrics["nova.d28.billing_lag_days"] = max(0, ((today - dt.timedelta(days=1))-max(complete)).days)
+    return metrics
+
+def price_products(client, service_code, attributes):
+    filters = [{"Type":"TERM_MATCH","Field":k,"Value":str(v)}
+               for k,v in {"location":LOCATION,**attributes}.items()]
+    token, products = None, []
+    for _ in range(4):
+        args = {"ServiceCode":service_code,"Filters":filters,
+                "FormatVersion":"aws_v1","MaxResults":25}
+        if token:
+            args["NextToken"] = token
+        page = client.get_products(**args)
+        for raw in page.get("PriceList", []):
+            if isinstance(raw, str):
+                try:
+                    products.append(json.loads(raw))
+                except json.JSONDecodeError:
+                    pass
+        token = page.get("NextToken")
+        if not token:
+            return products
+    raise RuntimeError("Pricing result pagination limit")
+
+def unique_rate(client, code, attributes, units):
+    matches = set()
+    for product in price_products(client, code, attributes):
+        try:
+            sku = product["product"]["sku"]
+            for term in product["terms"]["OnDemand"].values():
+                for dim in term["priceDimensions"].values():
+                    begin = str(dim.get("beginRange", "0"))
+                    end = str(dim.get("endRange", "Inf")).lower()
+                    unit = str(dim.get("unit", ""))
+                    amount = number(dim.get("pricePerUnit", {}).get("USD"))
+                    if begin in ("0","0.0","0.000000") and end in ("inf","infinity") and unit in units and amount is not None and amount >= 0:
+                        matches.add((sku, amount, unit))
+        except (KeyError, TypeError):
+            continue
+    return next(iter(matches))[1] if len(matches) == 1 else None
+
+def refresh_rates(pricing, rds_records, architectures):
+    rates = {}
+    for arch in sorted(set(architectures) or {"X86_64"}):
+        prefix = "USE1-Fargate-" + ("ARM-" if arch == "ARM64" else "")
+        rates["fargate_"+arch.lower()+"_vcpu"] = unique_rate(
+            pricing,"AmazonECS",{"usagetype":prefix+"vCPU-Hours:perCPU"},
+            {"Hrs","Hours","Hour","vCPU-Hrs","vCPU-Hours"})
+        rates["fargate_"+arch.lower()+"_gib"] = unique_rate(
+            pricing,"AmazonECS",{"usagetype":prefix+"GB-Hours"},
+            {"Hrs","Hours","Hour","GB-Hrs","GB-Hours"})
+    rates["nat_hour"] = unique_rate(pricing,"AmazonEC2",{"usagetype":"USE1-NatGateway-Hours"},{"Hrs","Hours","Hour"})
+    rates["alb_hour"] = unique_rate(pricing,"AWSELB",
+        {"usagetype":"USE1-LoadBalancerUsage","operation":"LoadBalancing:Application"},{"Hrs","Hours","Hour"})
+    for record in rds_records:
+        ident = record["DBInstanceIdentifier"]
+        rates["rds_"+ident] = unique_rate(pricing,"AmazonRDS",{
+            "instanceType":record.get("DBInstanceClass",""),
+            "databaseEngine":"PostgreSQL",
+            "deploymentOption":"Multi-AZ" if record.get("MultiAZ") else "Single-AZ",
+        },{"Hrs","Hours","Hour"})
+    return rates
+
+def collect_ecs_usage(ecs, cluster, service_names, now):
+    services, definitions, architectures = {}, {}, set()
+    vcpu_hours = gib_hours = 0.0
+    for name in service_names:
+        response = ecs.describe_services(cluster=cluster,services=[name])
+        if not response.get("services"):
+            continue
+        service = response["services"][0]
+        services[name] = service
+        arns = ecs.list_tasks(cluster=cluster,serviceName=name,
+                              desiredStatus="RUNNING",maxResults=100).get("taskArns",[])
+        for pos in range(0,len(arns),100):
+            tasks = ecs.describe_tasks(cluster=cluster,tasks=arns[pos:pos+100]).get("tasks",[])
+            for task in tasks:
+                arn = task["taskDefinitionArn"]
+                if arn not in definitions:
+                    definitions[arn] = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
+                definition = definitions[arn]
+                cpu, memory = number(definition.get("cpu")), number(definition.get("memory"))
+                if cpu is None or memory is None:
+                    continue
+                arch = definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64")
+                architectures.add(arch)
+                started = task.get("startedAt")
+                seconds = INTERVAL if not started else min(INTERVAL,max(0,(now-started.astimezone(UTC)).total_seconds()))
+                vcpu_hours += (cpu/1024.0)*(seconds/3600.0)
+                gib_hours += (memory/1024.0)*(seconds/3600.0)
+    return {"services":services,"definitions":definitions,"architectures":architectures,
+            "vcpu_hours":vcpu_hours,"gib_hours":gib_hours}
+
+def cw_average(cw, metric, cluster, service, now):
+    response = cw.get_metric_statistics(
+        Namespace="AWS/ECS",MetricName=metric,
+        Dimensions=[{"Name":"ClusterName","Value":cluster},{"Name":"ServiceName","Value":service}],
+        StartTime=now-dt.timedelta(hours=1),EndTime=now,Period=300,Statistics=["Average"])
+    values = [number(p.get("Average")) for p in response.get("Datapoints",[])]
+    values = [v for v in values if v is not None]
+    return statistics.fmean(values) if values else None
+
+def capacity_recommendations(clients, usage, rates, cluster, now):
+    idle = savings = observed = 0
+    for name in (cluster.replace("-cluster","-frontend"),cluster.replace("-cluster","-backend")):
+        service = usage["services"].get(name)
+        if not service:
+            continue
+        targets = clients["autoscaling"].describe_scalable_targets(
+            ServiceNamespace="ecs",ResourceIds=["service/"+cluster+"/"+name],
+            ScalableDimension="ecs:service:DesiredCount").get("ScalableTargets",[])
+        if len(targets) != 1:
+            continue
+        reducible = max(0,int(service.get("runningCount",0))-int(targets[0]["MinCapacity"]))
+        definition = usage["definitions"].get(service.get("taskDefinition"))
+        if not reducible or not definition:
+            continue
+        cpu = cw_average(clients["cloudwatch"],"CPUUtilization",cluster,name,now)
+        memory = cw_average(clients["cloudwatch"],"MemoryUtilization",cluster,name,now)
+        if cpu is None or memory is None:
+            continue
+        observed += 1
+        if cpu >= 5.0 or memory >= 10.0:
+            continue
+        idle += reducible
+        arch = definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64").lower()
+        vcpu,gib = rates.get("fargate_"+arch+"_vcpu"),rates.get("fargate_"+arch+"_gib")
+        task_cpu,task_mem = number(definition.get("cpu")),number(definition.get("memory"))
+        if all(v is not None for v in (vcpu,gib,task_cpu,task_mem)):
+            savings += reducible*730.0*(task_cpu/1024.0*vcpu+task_mem/1024.0*gib)
+    return (idle,savings) if observed else (None,None)
+
+def calculator_estimate(identifier):
+    if not identifier:
+        return None
+    if not re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",identifier):
+        raise ValueError("Pricing Calculator estimate ID must be a UUID")
+    import boto3
+    result = boto3.client("bcm-pricing-calculator",region_name="us-east-1").get_workload_estimate(identifier=identifier)
+    amount = number(result.get("totalCost"))
+    return amount if result.get("status")=="VALID" and result.get("costCurrency")=="USD" and amount is not None else None
+
+def metric_rows(metrics, clock):
+    rows = []
+    for key,value in metrics.items():
+        amount = number(value)
+        match = re.fullmatch(r"nova\.d(28|29|30)\.([a-z0-9_]+)",key)
+        if amount is not None and match:
+            rows.append({"host":"NOVA-D"+match.group(1),"key":key,"value":str(amount),"clock":int(clock)})
+    return rows
+
+def recv_exact(sock,length):
+    data=bytearray()
+    while len(data)<length:
+        chunk=sock.recv(length-len(data))
+        if not chunk:
+            raise OSError("Zabbix sender disconnected")
+        data.extend(chunk)
+    return bytes(data)
+
+def send_zabbix(rows):
+    for pos in range(0,len(rows),200):
+        batch=rows[pos:pos+200]
+        payload=json.dumps({"request":"sender data","data":batch}).encode()
+        with socket.create_connection((SENDER_HOST,10051),timeout=12) as sock:
+            sock.sendall(b"ZBXD\x01"+struct.pack("<Q",len(payload))+payload)
+            header=recv_exact(sock,13)
+            if header[:5]!=b"ZBXD\x01":
+                raise OSError("Invalid Zabbix sender response")
+            length=struct.unpack("<Q",header[5:])[0]
+            if length>65536:
+                raise OSError("Oversized Zabbix sender response")
+            result=json.loads(recv_exact(sock,length))
+        match=re.search(r"processed:\s*(\d+);\s*failed:\s*(\d+);\s*total:\s*(\d+)",result.get("info",""))
+        if result.get("response")!="success" or not match or tuple(map(int,match.groups()))!=(len(batch),0,len(batch)):
+            raise RuntimeError("Zabbix did not acknowledge all FinOps samples")
+
+def clients():
+    import boto3
+    from botocore.config import Config
+    cfg=Config(retries={"max_attempts":5,"mode":"standard"},connect_timeout=5,read_timeout=40)
+    return {
+        "ce":boto3.client("ce",region_name="us-east-1",config=cfg),
+        "pricing":boto3.client("pricing",region_name="us-east-1",config=cfg),
+        "ecs":boto3.client("ecs",region_name=REGION,config=cfg),
+        "rds":boto3.client("rds",region_name=REGION,config=cfg),
+        "cloudwatch":boto3.client("cloudwatch",region_name=REGION,config=cfg),
+        "autoscaling":boto3.client("application-autoscaling",region_name=REGION,config=cfg),
+    }
+
+def cycle(api,state,now):
+    metrics,clock={},int(now.timestamp())
+    try:
+        usage=collect_ecs_usage(api["ecs"],CLUSTER,SERVICES,now)
+        metrics["nova.d29.fargate_vcpu_hours"]=usage["vcpu_hours"]
+        metrics["nova.d29.fargate_gib_hours"]=usage["gib_hours"]
+        state["usage"]=usage
+    except Exception as exc:
+        print("NOVA FinOps ECS unavailable: "+type(exc).__name__,flush=True)
+
+    if clock-state["billing_at"]>=BILLING_INTERVAL:
+        try:
+            today=now.date()
+            account_rows,account_days=read_cost_rows(api["ce"],month_start(today),today+dt.timedelta(days=1),account_filter(ACCOUNT))
+            project_rows,project_days=read_cost_rows(api["ce"],month_start(today),today+dt.timedelta(days=1),project_filter(ACCOUNT))
+            metrics.update(summarize_costs(account_rows,account_days,project_rows,project_days,today,BUDGET_USD))
+            if CALCULATOR_ID:
+                try:
+                    estimate=calculator_estimate(CALCULATOR_ID)
+                    if estimate is not None:
+                        metrics["nova.d28.calculator_estimate_usd"]=estimate
+                except Exception as exc:
+                    print("NOVA FinOps Calculator unavailable: "+type(exc).__name__,flush=True)
+            state["billing_at"]=clock
+            print(json.dumps({"event":"nova_finops_billing_refresh","account_groups":len(account_rows),
+                              "project_groups":len(project_rows),
+                              "project_scope":"available" if project_rows else "unavailable_or_untagged",
+                              "timestamp":clock}),flush=True)
+        except Exception as exc:
+            print("NOVA FinOps Cost Explorer unavailable: "+type(exc).__name__,flush=True)
+
+    if clock-state["pricing_at"]>=86400:
+        try:
+            records=[]
+            for ident in (APP_DB,MONITORING_DB):
+                records.extend(api["rds"].describe_db_instances(DBInstanceIdentifier=ident).get("DBInstances",[]))
+            architectures=state.get("usage",{}).get("architectures",{"X86_64"})
+            state["rates"]=refresh_rates(api["pricing"],records,architectures)
+            state["rds_records"]={r["DBInstanceIdentifier"]:r for r in records}
+            state["pricing_at"]=clock
+            print(json.dumps({"event":"nova_finops_price_refresh",
+                              "available_rates":sum(v is not None for v in state["rates"].values()),
+                              "rate_count":len(state["rates"]),"timestamp":clock}),flush=True)
+        except Exception as exc:
+            print("NOVA FinOps Pricing unavailable: "+type(exc).__name__,flush=True)
+
+    rates,usage=state.get("rates",{}),state.get("usage",{})
+    if rates:
+        metrics["nova.d30.pricing_age_seconds"]=max(0,clock-state["pricing_at"])
+        monitoring=usage.get("services",{}).get(PREFIX+"-monitoring")
+        definition=usage.get("definitions",{}).get((monitoring or {}).get("taskDefinition"))
+        db_rate=rates.get("rds_"+MONITORING_DB)
+        if definition and db_rate is not None:
+            arch=definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64").lower()
+            vcpu,gib=rates.get("fargate_"+arch+"_vcpu"),rates.get("fargate_"+arch+"_gib")
+            cpu,memory=number(definition.get("cpu")),number(definition.get("memory"))
+            if all(v is not None for v in (vcpu,gib,cpu,memory)):
+                metrics["nova.d30.monitoring_cost_usd"]=(cpu/1024.0*vcpu+memory/1024.0*gib+db_rate)*730.0
+        try:
+            idle,savings=capacity_recommendations(api,usage,rates,CLUSTER,now)
+            if idle is not None:
+                metrics["nova.d30.idle_tasks"]=idle
+                metrics["nova.d30.estimated_savings_usd"]=savings
+        except Exception as exc:
+            print("NOVA FinOps capacity analysis unavailable: "+type(exc).__name__,flush=True)
+
+    rows=metric_rows(metrics,clock)
+    if rows:
+        send_zabbix(rows)
+        with open("/tmp/nova-finops-ready.new","w",encoding="ascii") as f:
+            f.write(str(clock))
+        os.replace("/tmp/nova-finops-ready.new","/tmp/nova-finops-ready")
+    print(json.dumps({"event":"nova_finops_cycle","status":"ok" if rows else "no_supported_samples",
+                      "metrics_sent":len(rows),"timestamp":clock}),flush=True)
+
+def main():
+    if not re.fullmatch(r"\d{12}",ACCOUNT):
+        raise RuntimeError("FinOps AWS account scope is missing or invalid")
+    api=clients()
+    state={"billing_at":0,"pricing_at":0,"rates":{},"rds_records":{},"usage":{}}
+    print(json.dumps({"event":"nova_finops_start","account":ACCOUNT,"region":REGION,
+                      "cluster":CLUSTER,"collection_interval_seconds":INTERVAL,
+                      "billing_refresh_seconds":BILLING_INTERVAL,
+                      "calculator_estimate_configured":bool(CALCULATOR_ID),
+                      "budget_reference_configured":BUDGET_USD>0}),flush=True)
+    while True:
+        started=time.monotonic()
+        try:
+            cycle(api,state,dt.datetime.now(UTC))
+        except Exception as exc:
+            print("NOVA FinOps cycle failed: "+type(exc).__name__,flush=True)
+        time.sleep(max(5,INTERVAL-(time.monotonic()-started)))
+
+if __name__=="__main__":
+    main()
