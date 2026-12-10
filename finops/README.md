@@ -159,7 +159,13 @@ filter is never converted to zero spend.
 
 Fargate vCPU/GiB-hours are sampled from running ECS tasks and task-definition
 CPU/memory allocations. They are operational interval samples, not exact
-billable usage. Cost Explorer can lag; recent periods may be estimated or
+billable usage.
+Fargate cost in dashboard 29 is the estimate for the current collection
+interval: sampled vCPU/GiB-hours multiplied by exact public On-Demand rates.
+It is not a monthly total or an invoice value. The worker publishes it only
+when a single CPU architecture and both exact prices are available; mixed
+architectures or ambiguous SKU matches remain blank.
+ Cost Explorer can lag; recent periods may be estimated or
 revised. Public Price List rates are On-Demand and may omit discounts,
 Savings Plans, Reserved Instances, credits, taxes, data processing, storage,
 IOPS, transfer, and other usage-specific dimensions. The monitoring
