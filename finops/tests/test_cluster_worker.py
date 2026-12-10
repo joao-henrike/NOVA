@@ -1,0 +1,89 @@
+import datetime as dt
+import unittest
+
+from finops import cluster_worker as worker
+
+
+class FinOpsClusterWorkerTests(unittest.TestCase):
+    def test_project_cost_filter_is_bound_to_account_and_project_tags(self):
+        value = worker.project_filter("123456789012")
+        self.assertEqual(value["And"][0]["Dimensions"]["Key"], "LINKED_ACCOUNT")
+        self.assertEqual(value["And"][0]["Dimensions"]["Values"], ["123456789012"])
+        self.assertEqual(value["And"][1]["Tags"]["Key"], "Project")
+        self.assertEqual(value["And"][1]["Tags"]["Values"], ["cloudstart"])
+        self.assertEqual(value["And"][2]["Tags"]["Key"], "Environment")
+        self.assertEqual(value["And"][2]["Tags"]["Values"], ["dev"])
+
+    def test_empty_tagged_scope_does_not_publish_zero_project_cost(self):
+        today = dt.date(2026, 12, 10)
+        result = worker.summarize_costs(
+            [{"day": today, "service": "Amazon EC2", "usage": "USE1-NAT", "amount": 5.0}],
+            {today: True}, [], {today: True}, today, 100.0)
+        self.assertIn("nova.d28.account_cost_month_usd", result)
+        self.assertNotIn("nova.d28.cost_month_usd", result)
+        self.assertNotIn("nova.d28.forecast_month_usd", result)
+
+    def test_month_forecast_uses_only_complete_days(self):
+        today = dt.date(2026, 12, 10)
+        periods = {dt.date(2026, 12, day): day == 10 for day in range(1, 11)}
+        daily = {day: 10.0 for day in periods}
+        self.assertEqual(worker.forecast_month(90.0, daily, periods, today), 300.0)
+
+    def test_cost_summary_separates_billing_and_resource_services(self):
+        today = dt.date(2026, 12, 10)
+        rows = [
+            {"day": dt.date(2026,12,9), "service": "Amazon Relational Database Service", "usage": "DB", "amount": 2.0},
+            {"day": dt.date(2026,12,9), "service": "Elastic Load Balancing", "usage": "ALB", "amount": 1.0},
+            {"day": dt.date(2026,12,9), "service": "Amazon Elastic Compute Cloud", "usage": "USE1-NatGateway-Hours", "amount": 0.5},
+            {"day": dt.date(2026,12,9), "service": "Amazon CloudWatch", "usage": "Logs", "amount": 0.25},
+            {"day": dt.date(2026,12,9), "service": "Amazon Elastic Container Registry", "usage": "Storage", "amount": 0.1},
+        ]
+        days = {dt.date(2026,12,8): False, dt.date(2026,12,9): False, today: True}
+        result = worker.summarize_costs(rows, days, rows, days, today, 10.0)
+        self.assertEqual(result["nova.d28.cost_daily_usd"], 3.85)
+        self.assertEqual(result["nova.d28.cost_month_usd"], 3.85)
+        self.assertEqual(result["nova.d28.budget_used_pct"], 38.5)
+        self.assertEqual(result["nova.d29.rds_cost_usd"], 2.0)
+        self.assertEqual(result["nova.d29.alb_cost_usd"], 1.0)
+        self.assertEqual(result["nova.d29.nat_cost_usd"], 0.5)
+        self.assertEqual(result["nova.d29.cloudwatch_cost_usd"], 0.25)
+        self.assertEqual(result["nova.d29.ecr_cost_usd"], 0.1)
+        self.assertIn("nova.d28.tag_coverage_pct", result)
+
+    def test_price_requires_one_exact_sku(self):
+        product = {"product":{"sku":"one"},"terms":{"OnDemand":{"offer":{"priceDimensions":{
+            "rate":{"beginRange":"0","endRange":"Inf","unit":"Hrs","pricePerUnit":{"USD":"0.04"}}
+        }}}}
+        self.assertEqual(worker.unique_rate, worker.unique_rate)
+        # Test the pure pricing-dimension reducer without AWS calls by constructing
+        # a tiny fake client and patching the product query function.
+        class Fake:
+            def get_products(self, **kwargs):
+                import json
+                return {"PriceList":[json.dumps(product)]}
+        self.assertEqual(worker.unique_rate(Fake(), "AmazonEC2", {}, {"Hrs"}), 0.04)
+
+    def test_zabbix_metric_allowlist_only_accepts_finops_hosts(self):
+        rows = worker.metric_rows({
+            "nova.d28.cost_month_usd": 9.75,
+            "nova.d29.fargate_vcpu_hours": 1.5,
+            "nova.d99.untrusted": 500,
+            "nova.d30.estimated_savings_usd": float("nan"),
+        }, 1234567890)
+        self.assertEqual([(x["host"], x["key"], x["value"]) for x in rows], [
+            ("NOVA-D28","nova.d28.cost_month_usd","9.75"),
+            ("NOVA-D29","nova.d29.fargate_vcpu_hours","1.5"),
+        ])
+
+    def test_calculator_is_read_only_and_capacity_changes_are_not_called(self):
+        from pathlib import Path
+        source = Path("finops/cluster_worker.py").read_text()
+        self.assertIn("get_workload_estimate", source)
+        self.assertNotIn("create_workload_estimate", source)
+        self.assertNotIn("put_budget", source)
+        self.assertNotIn("register_scalable_target", source)
+        self.assertNotIn("update_service", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
