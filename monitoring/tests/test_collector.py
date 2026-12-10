@@ -59,6 +59,11 @@ class CollectorTests(unittest.TestCase):
                 for p in metric_panels
             ))
             self.assertTrue(any(p.get("type") == "timeseries" for p in metric_panels))
+            if doc[0] not in FINOPS_DASHBOARDS:
+                # Preserve the established two-column live layout below the status banner.
+                self.assertEqual(dashboard["panels"][0]["type"], "text")
+                self.assertTrue(all(p["type"] == "timeseries" for p in metric_panels))
+                self.assertTrue(all(p["gridPos"]["y"] >= 4 for p in metric_panels))
 
     def test_finops_dashboards_keep_professional_layout_and_requirement_sections(self):
         docs = {doc[0]: doc for doc in collector.inventory(
