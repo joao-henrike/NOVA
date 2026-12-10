@@ -116,6 +116,7 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(client.name,"get_anomalies")
         self.assertEqual(client.paginator.request["MonitorArn"],
                          "arn:aws:ce::123456789012:anomalymonitor/test")
+        self.assertEqual(client.paginator.request["DateInterval"]["EndDate"], "2026-12-10")
 
     def test_cost_summary_separates_billing_and_resource_services(self):
         today = dt.date(2026, 12, 10)
