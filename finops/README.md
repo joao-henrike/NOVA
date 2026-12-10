@@ -165,6 +165,12 @@ Savings Plans, Reserved Instances, credits, taxes, data processing, storage,
 IOPS, transfer, and other usage-specific dimensions. The monitoring
 run-rate and potential savings are clearly estimates, not realized savings.
 
+Cost Explorer's native daily forecast is preferred for the remaining month,
+with an 85% confidence interval added to actual month-to-date spend. A seven-day
+rolling estimate is used only when the native forecast is unavailable. Anomaly
+counts are read from Cost Anomaly Detection only when an existing monitor ARN
+is configured using `finops_cost_anomaly_monitor_arn`.
+
 The Cost Explorer resource breakdown reports NAT, RDS, ALB, ECR and CloudWatch
 service totals when their tagged usage lines exist. CloudWatch is deliberately
 an aggregate for the service (logs, metrics, alarms and related charges), not
