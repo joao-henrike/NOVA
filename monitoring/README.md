@@ -174,6 +174,10 @@ dashboard.
   their task definitions every 15 minutes by default. Short task lifetimes
   between samples can be missed; these are operational samples, not a
   reconstruction of billable seconds.
+- **Fargate sample cost:** the resource dashboard also multiplies the sampled
+  vCPU/GiB-hours in the current collection interval by exact public On-Demand
+  rates. It is an interval estimate, not a billed amount; mixed CPU
+  architectures or ambiguous/unavailable rates leave the panel blank.
 - **Cost Anomaly Detection:** optionally set `finops_cost_anomaly_monitor_arn`
   to an existing monitor ARN. The worker calls only Cost Explorer
   `GetAnomalies`; it does not create or configure a monitor.
