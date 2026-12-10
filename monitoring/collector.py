@@ -48,6 +48,16 @@ IMPLEMENTED = {
     "nova.d21.app_backup_age_seconds", "nova.d21.monitoring_backup_age_seconds",
     "nova.d21.snapshot_count", "nova.d26.image_count",
     "nova.d26.image_bytes", "nova.d26.untagged_images",
+    "nova.d28.cost_daily_usd", "nova.d28.cost_month_usd",
+    "nova.d28.forecast_month_usd", "nova.d28.budget_used_pct",
+    "nova.d28.account_cost_month_usd", "nova.d28.tag_coverage_pct",
+    "nova.d28.billing_lag_days", "nova.d28.calculator_estimate_usd",
+    "nova.d29.fargate_vcpu_hours", "nova.d29.fargate_gib_hours",
+    "nova.d29.rds_cost_usd", "nova.d29.nat_cost_usd",
+    "nova.d29.alb_cost_usd", "nova.d29.ecr_cost_usd",
+    "nova.d29.cloudwatch_cost_usd",
+    "nova.d30.idle_tasks", "nova.d30.estimated_savings_usd",
+    "nova.d30.monitoring_cost_usd", "nova.d30.pricing_age_seconds",
 }
 UNIT = {"percent": "%", "s": "s", "bytes": "B", "Bps": "Bps", "decmbytes": "MB",
         "iops": "iops", "pps": "pps", "currencyUSD": "USD"}
@@ -97,7 +107,16 @@ def inventory(catalog, variables):
     for doc in catalog:
         panels = []
         for p in doc["panels"]:
-            t, unit, title = p["target"], p["unit"], p["title"]
+            title, unit = p["title"], p["unit"]
+            if p.get("type") == "text":
+                panels.append({
+                    "title": title,
+                    "type": "text",
+                    "gridPos": p["gridPos"],
+                    "options": p.get("options", {}),
+                })
+                continue
+            t = p["target"]
             if p["source"] == "nova-cloudwatch":
                 key, raw = metric_identity(t)
                 name = raw["metricName"] + " [" + key.rsplit(".", 1)[-1] + "]"
@@ -130,7 +149,15 @@ def inventory(catalog, variables):
                     title = "HTTPS necessário | " + title
             else:
                 target = t
-            panels.append((title, unit, target))
+            panels.append({
+                "title": title,
+                "unit": unit,
+                "target": target,
+                "type": p.get("type", "timeseries"),
+                "gridPos": p.get("gridPos"),
+                "fieldConfig": p.get("fieldConfig", {}),
+                "options": p.get("options", {}),
+            })
         docs.append((doc["uid"], doc["title"], panels))
     for key, unit in (("heartbeat", "short"), ("cycle.ok", "short"),
                       ("cloudwatch.series.available", "short"),
@@ -422,22 +449,58 @@ def ensure_triggers(z, interval):
 
 def live_dashboard(doc, implemented):
     uid, title, panels = doc
-    notice = ("**NOVA / Zabbix live** — AWS data is mirrored via the ECS collector. "
-              "PENDENTE = source not implemented; HTTPS necessário = optional HTTPS probe; "
-              "missing data is not zero. Full scope and original templates remain in monitoring/grafana.")
-    out = [{"id": 1, "title": "Coleta e cobertura", "type": "text",
-            "gridPos": {"x": 0, "y": 0, "w": 24, "h": 4},
-            "options": {"mode": "markdown", "content": notice}}]
-    for i, (name, unit, t) in enumerate(panels):
-        out.append({"id": i+2, "title": name, "type": "timeseries", "datasource": DS,
-                    "gridPos": {"x": (i%2)*12, "y": 4+(i//2)*8, "w": 12, "h": 8},
-                    "fieldConfig": {"defaults": {"unit": unit, "noValue": "Sem dados",
-                                                  "custom": {"spanNulls": False}}, "overrides": []},
-                    "targets": [t], "options": {"legend": {"displayMode": "table", "placement": "bottom"}}})
-    return {"id": None, "uid": "zbx-"+uid, "title": title+" | Zabbix", "schemaVersion": 39,
-            "tags": ["nova", "zabbix-live", "managed"], "editable": True,
-            "time": {"from": "now-6h", "to": "now"}, "refresh": "5m", "timezone": "browser",
-            "templating": {"list": []}, "panels": out}
+    is_finops = uid in {
+        "nova-28-finops-global",
+        "nova-29-finops-resources",
+        "nova-30-finops-optimization",
+    }
+    notice = ("**NOVA / Zabbix live** — AWS data is mirrored by the ECS collector. "
+              "PENDENTE means a producer is not implemented; missing values are never zero. "
+              "Cost Explorer is delayed and project totals depend on activated cost-allocation tags.")
+    out = [] if is_finops else [{
+        "id": 1, "title": "Coleta e cobertura", "type": "text",
+        "gridPos": {"x": 0, "y": 0, "w": 24, "h": 4},
+        "options": {"mode": "markdown", "content": notice},
+    }]
+    for i, panel in enumerate(panels):
+        if panel["type"] == "text":
+            out.append({
+                "id": i + 1, "title": panel["title"], "type": "text",
+                "gridPos": panel["gridPos"], "options": panel.get("options", {}),
+            })
+            continue
+        field_config = panel.get("fieldConfig") or {
+            "defaults": {"unit": panel["unit"], "noValue": "Sem dados",
+                         "custom": {"spanNulls": False}},
+            "overrides": [],
+        }
+        out.append({
+            "id": i + 1,
+            "title": panel["title"],
+            "type": panel.get("type", "timeseries"),
+            "datasource": DS,
+            "gridPos": panel.get("gridPos") or {
+                "x": (i % 2) * 12, "y": 4 + (i // 2) * 8, "w": 12, "h": 8,
+            },
+            "fieldConfig": field_config,
+            "targets": [panel["target"]],
+            "options": panel.get("options") or {
+                "legend": {"displayMode": "table", "placement": "bottom"},
+            },
+        })
+    return {
+        "id": None,
+        "uid": "zbx-" + uid,
+        "title": title + (" | Live" if is_finops else " | Zabbix"),
+        "schemaVersion": 39,
+        "tags": ["nova", "finops" if is_finops else "zabbix-live", "managed"],
+        "editable": True,
+        "time": {"from": "now-30d" if is_finops else "now-6h", "to": "now"},
+        "refresh": "15m" if is_finops else "5m",
+        "timezone": "browser",
+        "templating": {"list": []},
+        "panels": out,
+    }
 
 
 def ensure_original_dashboards(grafana, docs):
