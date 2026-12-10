@@ -121,3 +121,57 @@ Run python3 scripts/sns_delivery_review.py --account ACCOUNT --topic ARN --kind 
 
 ## Optional managed SNS topics
 Set enable_managed_notification_topics=true and observability_cost_approved=true only in a separately approved plan. The output nova_notification_topic_arns lists two dedicated KMS-encrypted topics. Review KMS producer permission and topic policy, approve subscribers separately, confirm subscription, then supply the reviewed topic ARN to monitoring_alarm_sns_topic_arn or finops_budget_sns_topic_arn. No recipient or message content in Terraform. Do not enable both optional budget and new topic in one unreviewed plan. The current CD guard deliberately rejects these new resources. AWS references: https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-sns-policy.html and https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html. Real notification tests and costs pending.
+
+## ECS-native FinOps collection and Grafana
+
+The primary AWS runtime is the dedicated \`finops-collector\` sidecar in the
+NOVA monitoring Fargate task. It publishes Cost Explorer and Price List data,
+running Fargate capacity, idle-capacity recommendations, and an optional
+existing AWS Pricing Calculator estimate to the Zabbix trapper. The three
+managed Grafana dashboards (28–30) consume those samples through the current
+authenticated Grafana service. The existing local SQLite/CLI collector remains
+available for ad-hoc CloudShell analysis, reports and CSV export; it is not
+the production continuous collector.
+
+### Runtime configuration
+
+\`finops_collection_interval_seconds\` controls operational sampling
+(300–3600 seconds, default 900). Cost Explorer refresh is independently
+rate-limited to one refresh per hour. Public Price List refresh is daily.
+
+\`finops_calculator_estimate_id\` is an optional lowercase UUID of an existing
+AWS Pricing Calculator workload estimate. The worker performs only
+\`GetWorkloadEstimate\`; it does not call create/update/delete APIs.
+
+\`finops_monthly_budget_usd\` is an optional dashboard reference. It does not
+create an AWS Budget or set an enforcement limit. The existing
+\`finops_enable_budget\` remains false unless a separately approved monthly
+threshold and notification destination are configured.
+
+### Data quality and limitations
+
+The worker queries Cost Explorer for the deployment account, then queries the
+NOVA scope using the user-defined cost-allocation tags
+\`Project=cloudstart\` and \`Environment=dev\`. These tags must be activated in
+AWS Billing before tagged costs are available. Total account billed costs and
+tag-attributed NOVA costs are separate measures; an empty/unavailable tag
+filter is never converted to zero spend.
+
+Fargate vCPU/GiB-hours are sampled from running ECS tasks and task-definition
+CPU/memory allocations. They are operational interval samples, not exact
+billable usage. Cost Explorer can lag; recent periods may be estimated or
+revised. Public Price List rates are On-Demand and may omit discounts,
+Savings Plans, Reserved Instances, credits, taxes, data processing, storage,
+IOPS, transfer, and other usage-specific dimensions. The monitoring
+run-rate and potential savings are clearly estimates, not realized savings.
+
+The Cost Explorer resource breakdown reports NAT, RDS, ALB, ECR and CloudWatch
+service totals when their tagged usage lines exist. CloudWatch is deliberately
+an aggregate for the service (logs, metrics, alarms and related charges), not
+a Logs-only figure. Unsupported or unambiguous price dimensions remain blank.
+
+The Pricing Calculator panel appears only when an existing estimate ID is
+configured and readable in the account. No estimate is created by the worker.
+The sidecar runs read-only with temporary ECS task credentials and cannot
+scale services, change task counts, write budgets, create monitors, or alter
+AWS resources.
