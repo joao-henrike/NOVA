@@ -11,9 +11,9 @@
   "schemaVersion": 39,
   "version": 1,
   "editable": true,
-  "refresh": "5m",
+  "refresh": "15m",
   "time": {
-    "from": "now-6h",
+    "from": "now-30d",
     "to": "now"
   },
   "templating": {
@@ -180,7 +180,7 @@
     "list": []
   },
   "links": [],
-  "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
+  "description": "NOVA FinOps resource breakdown: capacidade Fargate observada e custos faturados por serviço/usage type. Valores ausentes não são estimados como zero.",
   "panels": [
     {
       "title": "Estado da integração",
@@ -4135,8 +4135,8 @@
       }
     },
     {
-      "title": "PENDENTE | fargate vcpu hours",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 fargate_vcpu_hours. Não preencher com valores simulados.",
+      "title": "Fargate · vCPU-hours amostradas",
+      "description": "FinOps ECS. Fargate-hours são amostradas do runtime; custos vêm do Cost Explorer no escopo tagueado e podem ter atraso.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4145,7 +4145,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4186,8 +4186,8 @@
       }
     },
     {
-      "title": "PENDENTE | fargate gib hours",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 fargate_gib_hours. Não preencher com valores simulados.",
+      "title": "Fargate · GiB-hours amostradas",
+      "description": "FinOps ECS. Fargate-hours são amostradas do runtime; custos vêm do Cost Explorer no escopo tagueado e podem ter atraso.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4196,7 +4196,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4237,8 +4237,8 @@
       }
     },
     {
-      "title": "PENDENTE | rds cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 rds_cost_usd. Não preencher com valores simulados.",
+      "title": "RDS · custo faturado MTD (USD)",
+      "description": "FinOps ECS. Fargate-hours são amostradas do runtime; custos vêm do Cost Explorer no escopo tagueado e podem ter atraso.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4247,7 +4247,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4288,8 +4288,8 @@
       }
     },
     {
-      "title": "PENDENTE | nat cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 nat_cost_usd. Não preencher com valores simulados.",
+      "title": "NAT Gateway · custo faturado MTD (USD)",
+      "description": "FinOps ECS. Fargate-hours são amostradas do runtime; custos vêm do Cost Explorer no escopo tagueado e podem ter atraso.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4298,7 +4298,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4339,8 +4339,8 @@
       }
     },
     {
-      "title": "PENDENTE | alb cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 alb_cost_usd. Não preencher com valores simulados.",
+      "title": "Elastic Load Balancing · custo MTD (USD)",
+      "description": "FinOps ECS. Fargate-hours são amostradas do runtime; custos vêm do Cost Explorer no escopo tagueado e podem ter atraso.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4349,7 +4349,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4390,8 +4390,8 @@
       }
     },
     {
-      "title": "PENDENTE | ecr cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 ecr_cost_usd. Não preencher com valores simulados.",
+      "title": "ECR · custo faturado MTD (USD)",
+      "description": "FinOps ECS. Fargate-hours são amostradas do runtime; custos vêm do Cost Explorer no escopo tagueado e podem ter atraso.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4400,7 +4400,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4441,8 +4441,8 @@
       }
     },
     {
-      "title": "PENDENTE | logs cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D29 / NOVA 29 logs_cost_usd. Não preencher com valores simulados.",
+      "title": "CloudWatch · custo agregado MTD (USD)",
+      "description": "Custo do serviço Amazon CloudWatch agregado (logs, métricas, alarmes e outros), não apenas CloudWatch Logs.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -4451,7 +4451,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -4475,7 +4475,7 @@
             "filter": "NOVA-D29"
           },
           "item": {
-            "filter": "NOVA 29 logs_cost_usd"
+            "filter": "NOVA 29 cloudwatch_cost_usd"
           },
           "functions": [],
           "options": {
