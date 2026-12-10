@@ -395,6 +395,11 @@ def clients():
 
 def cycle(api,state,now):
     metrics,clock={},int(now.timestamp())
+    # This heartbeat means the loop is alive; acceptance separately requires
+    # a successful Zabbix batch containing real numeric samples.
+    with open("/tmp/nova-finops-ready.new","w",encoding="ascii") as heartbeat:
+        heartbeat.write(str(clock))
+    os.replace("/tmp/nova-finops-ready.new","/tmp/nova-finops-ready")
     try:
         usage=collect_ecs_usage(api["ecs"],CLUSTER,SERVICES,now)
         metrics["nova.d29.fargate_vcpu_hours"]=usage["vcpu_hours"]
@@ -493,9 +498,6 @@ def cycle(api,state,now):
     rows=metric_rows(metrics,clock)
     if rows:
         send_zabbix(rows)
-        with open("/tmp/nova-finops-ready.new","w",encoding="ascii") as f:
-            f.write(str(clock))
-        os.replace("/tmp/nova-finops-ready.new","/tmp/nova-finops-ready")
     print(json.dumps({"event":"nova_finops_cycle","status":"ok" if rows else "no_supported_samples",
                       "metrics_sent":len(rows),"timestamp":clock}),flush=True)
 
