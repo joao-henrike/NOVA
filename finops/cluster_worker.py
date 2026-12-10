@@ -106,8 +106,9 @@ def forecast_month(mtd, daily, estimated, today):
     result = mtd + average * max(0, remaining)
     return result if math.isfinite(result) and result >= 0 else None
 
-def native_cost_forecast(client, account_id, actual_mtd, today):
-    """Use AWS Cost Explorer's daily forecast for future days; actual MTD is retained."""
+def native_cost_forecast(client, account_id, account_actual_mtd, today):
+    """Use the native Cost Explorer forecast for account scope, never tag scope."""
+
     first_next_month = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
     response = client.get_cost_forecast(
         BillingViewArn=primary_billing_view_arn(account_id),
@@ -115,7 +116,7 @@ def native_cost_forecast(client, account_id, actual_mtd, today):
         Granularity="DAILY",
         Metric="UNBLENDED_COST",
         PredictionIntervalLevel=85,
-        Filter=project_filter(account_id),
+        Filter=account_filter(account_id),
     )
     future = [
         row for row in response.get("ForecastResultsByTime", [])
@@ -127,13 +128,13 @@ def native_cost_forecast(client, account_id, actual_mtd, today):
     means = [value for value in means if value is not None]
     if not means:
         return {}
-    result = {"nova.d28.forecast_month_usd": actual_mtd + sum(means)}
+    result = {"nova.d28.account_forecast_month_usd": account_actual_mtd + sum(means)}
     lower = [number(row.get("PredictionIntervalLowerBound")) for row in future]
     upper = [number(row.get("PredictionIntervalUpperBound")) for row in future]
     if all(value is not None for value in lower):
-        result["nova.d28.forecast_month_p85_lower_usd"] = actual_mtd + sum(lower)
+        result["nova.d28.account_forecast_month_p85_lower_usd"] = account_actual_mtd + sum(lower)
     if all(value is not None for value in upper):
-        result["nova.d28.forecast_month_p85_upper_usd"] = actual_mtd + sum(upper)
+        result["nova.d28.account_forecast_month_p85_upper_usd"] = account_actual_mtd + sum(upper)
     return result
 
 
@@ -472,15 +473,17 @@ def cycle(api,state,now):
                     metrics["nova.d28.calculator_estimate_usd"]=estimate
             except Exception as exc:
                 print("NOVA FinOps Calculator unavailable: "+type(exc).__name__,flush=True)
-        if project_rows:
-            actual_mtd=sum(
-                row["amount"] for row in project_rows
+        if account_days:
+            account_actual_mtd=sum(
+                row["amount"] for row in account_rows
                 if start <= row["day"] <= today
             )
             try:
-                metrics.update(native_cost_forecast(api["ce"], ACCOUNT, actual_mtd, today))
+                metrics.update(native_cost_forecast(
+                    api["ce"], ACCOUNT, account_actual_mtd, today
+                ))
             except Exception as exc:
-                print("NOVA FinOps native forecast unavailable; rolling fallback retained: "+type(exc).__name__,flush=True)
+                print("NOVA FinOps account forecast unavailable: "+type(exc).__name__,flush=True)
         if ANOMALY_MONITOR_ARN:
             try:
                 metrics["nova.d28.cost_anomalies"]=cost_anomaly_count(
