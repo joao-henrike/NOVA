@@ -22,6 +22,7 @@ def number(value):
 
 REGION = os.getenv("NOVA_FINOPS_REGION", "us-east-1")
 ACCOUNT = os.getenv("NOVA_FINOPS_ACCOUNT_ID", "")
+BILLING_VIEW_ARN = f"arn:aws:billing::{ACCOUNT}:billingview/primary"
 PROJECT = os.getenv("NOVA_FINOPS_PROJECT", "cloudstart")
 ENVIRONMENT = os.getenv("NOVA_FINOPS_ENVIRONMENT", "dev")
 PREFIX = os.getenv("NOVA_FINOPS_RESOURCE_PREFIX", "cloudstart-dev")
@@ -62,6 +63,7 @@ def read_cost_rows(client, start, end, filter_expression):
     token = None
     while True:
         request = {
+            "BillingViewArn": BILLING_VIEW_ARN,
             "TimePeriod": {"Start": start.isoformat(), "End": end.isoformat()},
             "Granularity": "DAILY",
             "Metrics": ["UnblendedCost"],
@@ -103,6 +105,7 @@ def native_cost_forecast(client, account_id, actual_mtd, today):
     """Use AWS Cost Explorer's daily forecast for future days; actual MTD is retained."""
     first_next_month = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
     response = client.get_cost_forecast(
+        BillingViewArn=BILLING_VIEW_ARN,
         TimePeriod={"Start": today.isoformat(), "End": first_next_month.isoformat()},
         Granularity="DAILY",
         Metric="UNBLENDED_COST",
