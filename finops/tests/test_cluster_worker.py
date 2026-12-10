@@ -162,6 +162,23 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
             ("NOVA-D29","nova.d29.fargate_vcpu_hours","1.5"),
         ])
 
+    def test_fargate_sample_cost_uses_exact_public_rates_for_one_architecture(self):
+        estimate = worker.fargate_cycle_cost(
+            {"X86_64": {"vcpu_hours": 0.5, "gib_hours": 1.0}},
+            {"fargate_x86_64_vcpu": 0.04, "fargate_x86_64_gib": 0.004},
+        )
+        self.assertAlmostEqual(estimate, 0.024)
+
+    def test_fargate_sample_cost_stays_missing_for_mixed_or_unpriced_architectures(self):
+        rates = {"fargate_x86_64_vcpu": 0.04, "fargate_x86_64_gib": 0.004}
+        mixed = {
+            "X86_64": {"vcpu_hours": 0.5, "gib_hours": 1.0},
+            "ARM64": {"vcpu_hours": 0.25, "gib_hours": 0.5},
+        }
+        self.assertIsNone(worker.fargate_cycle_cost(mixed, rates))
+        missing = {"X86_64": {"vcpu_hours": 0.5, "gib_hours": 1.0}}
+        self.assertIsNone(worker.fargate_cycle_cost(missing, {}))
+
     def test_capacity_estimate_is_missing_when_public_rates_are_unavailable(self):
         now = dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)
         cluster = "cloudstart-dev-cluster"
