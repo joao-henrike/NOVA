@@ -411,7 +411,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
         Condition = {
           StringEquals = { "aws:RequestedRegion" = var.aws_region }
         }
-      }
+      },
       {
         Sid      = "ReadCloudWatchUtilization"
         Effect   = "Allow"
