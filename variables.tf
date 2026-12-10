@@ -766,6 +766,17 @@ variable "finops_calculator_estimate_id" {
   }
 }
 
+variable "finops_cost_anomaly_monitor_arn" {
+  description = "Optional existing AWS Cost Anomaly Detection monitor ARN. The ECS collector only reads anomalies; it never creates monitors."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.finops_cost_anomaly_monitor_arn == "" || can(regex("^arn:aws:ce::[0-9]{12}:anomalymonitor/.+$", var.finops_cost_anomaly_monitor_arn))
+    error_message = "finops_cost_anomaly_monitor_arn must be empty or an existing Cost Anomaly Detection monitor ARN."
+  }
+}
+
 variable "finops_collection_interval_seconds" {
   description = "FinOps ECS operational sampling interval. Billing refresh remains hourly."
   type        = number
