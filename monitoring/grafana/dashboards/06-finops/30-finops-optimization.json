@@ -175,7 +175,7 @@
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 30**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "**NOVA FINOPS / OPTIMIZATION**  \nSugestões read-only baseadas em utilização observada e preços públicos On-Demand. Economia potencial não significa economia realizada. O worker não altera desiredCount, autoscaling, tarefas ou infraestrutura."
       },
       "id": 1,
       "gridPos": {
@@ -2368,7 +2368,7 @@
       }
     },
     {
-      "title": "PENDENTE · Economia realizada (baseline/histórico)",
+      "title": "PENDENTE | Economia realizada (baseline/histórico operacional)",
       "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
@@ -2419,7 +2419,7 @@
       }
     },
     {
-      "title": "PENDENTE · Custo de shutdown (histórico operacional)",
+      "title": "PENDENTE | Custo de shutdown (histórico de operação)",
       "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
