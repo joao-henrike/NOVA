@@ -23,14 +23,14 @@
     "list": []
   },
   "links": [],
-  "description": "NOVA FinOps global: custo faturado por Cost Explorer, projeção com intervalo de confiança, tag coverage, AWS Pricing Calculator estimate e anomalias em monitor preexistente. Ausência de dados nunca vira custo zero.",
+  "description": "NOVA FinOps global: custo NOVA por tags, custo faturado da conta, forecast de projeto por média móvel, forecast nativo de conta com limites diários, Calculator estimate e Cost Anomaly Detection opcional.",
   "panels": [
     {
       "title": "Estado da integração",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**NOVA FINOPS / GLOBAL COST** · AWS Cost Explorer · Price List · Pricing Calculator  \nValores faturados têm atraso e podem ser revisados pela AWS. Custos do projeto dependem das tags `Project=cloudstart` e `Environment=dev`. Previsões e preços públicos são estimativas, não faturas."
+        "content": "**NOVA FINOPS / GLOBAL COST** · AWS Cost Explorer · Price List · Pricing Calculator  \nCustos faturados podem ter atraso. O custo NOVA usa as tags `Project=cloudstart` e `Environment=dev`; a previsão móvel do projeto usa dias tagueados completos. A previsão nativa do Cost Explorer aparece separadamente para a conta AWS, pois a API não suporta filtrar previsões por tags."
       },
       "id": 1,
       "gridPos": {
@@ -159,8 +159,8 @@
       }
     },
     {
-      "title": "Projeto · projeção de fechamento do mês (USD)",
-      "description": "Cost Explorer native daily mean forecast plus actual project MTD. Rolling average is used only when AWS forecast history is unavailable.",
+      "title": "Projeto · projeção mensal (média móvel)",
+      "description": "Projeção do custo NOVA atribuído às tags Project/Environment: MTD real mais média dos últimos dias completos tagueados. GetCostForecast não oferece filtros por tags; esta projeção é uma estimativa explícita, não a previsão nativa da AWS.",
       "type": "stat",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -336,7 +336,7 @@
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Confiabilidade, fontes e semântica**  \n• Cost Explorer: conta vinculada exata; consulta no máximo horária. Billing tem atraso.  \n• Projeto: somente linhas identificadas pelas tags Project/Environment; ausência de tags não vira US$ 0.  \n• Calculator: somente leitura de uma estimativa existente configurada por UUID.  \n• Budget: valor de referência opcional, não cria AWS Budget nem limita gastos.  \n• Pricing: preço público On-Demand; descontos, créditos e itens não correspondentes ficam fora.  \n• Projeção: AWS Cost Explorer Forecast com intervalo de confiança de 85%; fallback rolling só quando a API não tem histórico suficiente.  \n• Anomalias: GetAnomalies em monitor preexistente; sem ARN configurado, o painel explicita a configuração pendente."
+        "content": "**Confiabilidade, fontes e semântica**  \n• Cost Explorer: consulta no máximo horária; billing pode atrasar e ser revisado.  \n• Projeto: custo só das linhas com tags Project/Environment; sem tags ativas não se inventa US$ 0.  \n• Projeção do projeto: média móvel dos dias completos tagueados; não é o forecast nativo AWS.  \n• Projeção da conta: GetCostForecast nativo, por LINKED_ACCOUNT, com limites diários de 85% somados ao MTD.  \n• Calculator: lê somente workload estimate existente configurado por UUID.  \n• Budget: referência visual opcional; não cria AWS Budget nem limita gastos.  \n• Anomalias: GetAnomalies em monitor preexistente; sem ARN, o painel indica a configuração pendente.  \n• Preços: On-Demand públicos; descontos, créditos e custos sem SKU inequívoco não são inventados."
       },
       "id": 7,
       "gridPos": {
@@ -621,7 +621,7 @@
     },
     {
       "id": 15,
-      "title": "Soma dos limites inferiores diários (USD)",
+      "title": "Conta · soma dos limites inferiores diários (USD)",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -636,7 +636,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "API de previsão sem intervalo",
+          "noValue": "Previsão nativa indisponível",
           "decimals": 2
         },
         "overrides": []
@@ -666,7 +666,7 @@
             "filter": "NOVA-D28"
           },
           "item": {
-            "filter": "NOVA 28 forecast_month_p85_lower_usd"
+            "filter": "NOVA 28 account_forecast_month_p85_lower_usd"
           },
           "functions": [],
           "options": {
@@ -674,11 +674,11 @@
           }
         }
       ],
-      "description": "Cost Explorer daily 85% lower bounds summed over remaining days plus observed project MTD. This is a component-wise envelope, not a joint 85% monthly confidence interval."
+      "description": "Soma dos limites inferiores diários de 85% do Cost Explorer para a conta, mais custo faturado MTD. É um envelope componente a componente, não intervalo conjunto mensal de 85%."
     },
     {
       "id": 16,
-      "title": "Soma dos limites superiores diários (USD)",
+      "title": "Conta · soma dos limites superiores diários (USD)",
       "type": "stat",
       "gridPos": {
         "x": 6,
@@ -693,7 +693,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "API de previsão sem intervalo",
+          "noValue": "Previsão nativa indisponível",
           "decimals": 2
         },
         "overrides": []
@@ -723,7 +723,7 @@
             "filter": "NOVA-D28"
           },
           "item": {
-            "filter": "NOVA 28 forecast_month_p85_upper_usd"
+            "filter": "NOVA 28 account_forecast_month_p85_upper_usd"
           },
           "functions": [],
           "options": {
@@ -731,7 +731,64 @@
           }
         }
       ],
-      "description": "Cost Explorer daily 85% upper bounds summed over remaining days plus observed project MTD. This is a component-wise envelope, not a joint 85% monthly confidence interval."
+      "description": "Soma dos limites superiores diários de 85% do Cost Explorer para a conta, mais custo faturado MTD. É um envelope componente a componente, não intervalo conjunto mensal de 85%."
+    },
+    {
+      "id": 17,
+      "title": "Conta · projeção mensal nativa (USD)",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Aguardando Cost Explorer",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D28"
+          },
+          "item": {
+            "filter": "NOVA 28 account_forecast_month_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "description": "MTD real da conta mais a média diária nativa prevista para os dias futuros do mês, usando GetCostForecast e filtro LINKED_ACCOUNT. Não representa apenas o projeto NOVA."
     }
   ]
 }
