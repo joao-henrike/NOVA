@@ -264,6 +264,7 @@ def refresh_rates(pricing, rds_records, architectures):
 def collect_ecs_usage(ecs, cluster, service_names, now):
     services, definitions, architectures = {}, {}, set()
     vcpu_hours = gib_hours = 0.0
+    usage_by_architecture = {}
     for name in service_names:
         response = ecs.describe_services(cluster=cluster,services=[name])
         if not response.get("services"):
@@ -286,10 +287,34 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
                 architectures.add(arch)
                 started = task.get("startedAt")
                 seconds = INTERVAL if not started else min(INTERVAL,max(0,(now-started.astimezone(UTC)).total_seconds()))
-                vcpu_hours += (cpu/1024.0)*(seconds/3600.0)
-                gib_hours += (memory/1024.0)*(seconds/3600.0)
+                task_vcpu_hours = (cpu/1024.0)*(seconds/3600.0)
+                task_gib_hours = (memory/1024.0)*(seconds/3600.0)
+                vcpu_hours += task_vcpu_hours
+                gib_hours += task_gib_hours
+                arch_usage = usage_by_architecture.setdefault(
+                    arch, {"vcpu_hours":0.0,"gib_hours":0.0}
+                )
+                arch_usage["vcpu_hours"] += task_vcpu_hours
+                arch_usage["gib_hours"] += task_gib_hours
     return {"services":services,"definitions":definitions,"architectures":architectures,
-            "vcpu_hours":vcpu_hours,"gib_hours":gib_hours}
+            "vcpu_hours":vcpu_hours,"gib_hours":gib_hours,
+            "usage_by_architecture":usage_by_architecture}
+
+
+def fargate_cycle_cost(usage_by_architecture, rates):
+    """Estimate this sample interval only; reject mixed/unpriced architectures."""
+    if len(usage_by_architecture) != 1:
+        return None
+    architecture, usage = next(iter(usage_by_architecture.items()))
+    prefix = "fargate_" + architecture.lower()
+    vcpu_rate = rates.get(prefix + "_vcpu")
+    gib_rate = rates.get(prefix + "_gib")
+    vcpu_hours = number(usage.get("vcpu_hours"))
+    gib_hours = number(usage.get("gib_hours"))
+    if any(value is None for value in (vcpu_rate, gib_rate, vcpu_hours, gib_hours)):
+        return None
+    estimate = vcpu_hours * vcpu_rate + gib_hours * gib_rate
+    return estimate if math.isfinite(estimate) and estimate >= 0 else None
 
 def cw_average(cw, metric, cluster, service, now):
     response = cw.get_metric_statistics(
@@ -480,6 +505,12 @@ def cycle(api,state,now):
             print("NOVA FinOps Pricing unavailable: "+type(exc).__name__,flush=True)
 
     rates,usage=state.get("rates",{}),state.get("usage",{})
+    if rates and usage:
+        fargate_estimate = fargate_cycle_cost(
+            usage.get("usage_by_architecture", {}), rates
+        )
+        if fargate_estimate is not None:
+            metrics["nova.d29.fargate_cost_estimated_usd"] = fargate_estimate
     if rates:
         metrics["nova.d30.pricing_age_seconds"]=max(0,clock-state["pricing_at"])
         monitoring=usage.get("services",{}).get(PREFIX+"-monitoring")
