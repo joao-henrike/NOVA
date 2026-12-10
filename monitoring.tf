@@ -411,7 +411,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           Resource = [
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-frontend",
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-backend",
-            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${local.name}-monitoring"
+            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-monitoring"
           ]
           Condition = {
             ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
@@ -467,7 +467,9 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
       ] : []
     )
   })
-}# Keep the full dashboard catalog outside the ECS task-definition size limit.
+}
+
+# Keep the full dashboard catalog outside the ECS task-definition size limit.
 locals {
   nova_original_dashboards_json = jsonencode([
     for dashboard in jsondecode(file("${path.module}/monitoring/grafana/manifest.json")).dashboards :
