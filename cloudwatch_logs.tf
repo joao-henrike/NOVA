@@ -57,3 +57,14 @@ resource "aws_cloudwatch_log_group" "monitoring" {
     Component = "monitoring"
   })
 }
+
+resource "aws_cloudwatch_log_group" "finops" {
+  # FinOps events are status/counters only; billing payloads and credentials are never logged.
+  name              = "/ecs/${local.name}/finops"
+  retention_in_days = local.log_retention_days
+
+  tags = merge(local.global_tags, {
+    Name      = "/ecs/${local.name}/finops"
+    Component = "finops"
+  })
+}
