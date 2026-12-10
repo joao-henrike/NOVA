@@ -492,6 +492,7 @@ def main():
                       "cluster":CLUSTER,"collection_interval_seconds":INTERVAL,
                       "billing_refresh_seconds":BILLING_INTERVAL,
                       "calculator_estimate_configured":bool(CALCULATOR_ID),
+                      "cost_anomaly_monitor_configured":bool(ANOMALY_MONITOR_ARN),
                       "budget_reference_configured":BUDGET_USD>0}),flush=True)
     while True:
         started=time.monotonic()
