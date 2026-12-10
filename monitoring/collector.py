@@ -472,8 +472,9 @@ def live_dashboard(doc, implemented):
                 "gridPos": panel["gridPos"], "options": panel.get("options", {}),
             })
             continue
+        unit = panel["unit"]
         field_config = panel.get("fieldConfig") or {
-            "defaults": {"unit": panel["unit"], "noValue": "Sem dados",
+            "defaults": {"unit": unit, "noValue": "Sem dados",
                          "custom": {"spanNulls": False}},
             "overrides": [],
         }
