@@ -42,8 +42,8 @@ class CollectorTests(unittest.TestCase):
     def test_catalog(self):
         docs = catalog()
         self.assertEqual(len(docs), 30)
-        # 458 CloudWatch + 163 Zabbix-backed panels + 16 FinOps layout/requirements panels.
-        self.assertEqual(sum(len(d["panels"]) for d in docs), 637)
+        # 458 CloudWatch + 165 Zabbix-backed panels + 16 FinOps layout/requirements panels.
+        self.assertEqual(sum(len(d["panels"]) for d in docs), 639)
         specs, items, live = collector.inventory(docs, {
             "project": "demo", "cluster": "demo-cluster",
         })
