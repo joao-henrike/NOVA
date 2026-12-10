@@ -187,7 +187,7 @@
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 29**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "**NOVA FINOPS / RESOURCE COST**  \nMétricas operacionais vêm do CloudWatch/Container Insights. Custos por serviço e usage type vêm do Cost Explorer filtrado pelas tags do NOVA. Fargate vCPU/GiB-hours são amostradas a cada ciclo; não substituem os segundos faturados. Billing pode ter atraso."
       },
       "id": 1,
       "gridPos": {
