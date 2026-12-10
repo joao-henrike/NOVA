@@ -29,6 +29,53 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         daily = {day: 10.0 for day in periods}
         self.assertEqual(worker.forecast_month(90.0, daily, periods, today), 300.0)
 
+    def test_native_cost_explorer_forecast_adds_future_days_to_actual_mtd(self):
+        class FakeCostExplorer:
+            def get_cost_forecast(self, **kwargs):
+                self.request = kwargs
+                return {"ForecastResultsByTime": [
+                    {"TimePeriod":{"Start":"2026-12-10","End":"2026-12-11"},
+                     "MeanValue":"999","PredictionIntervalLowerBound":"800",
+                     "PredictionIntervalUpperBound":"1200"},
+                    {"TimePeriod":{"Start":"2026-12-11","End":"2026-12-12"},
+                     "MeanValue":"20","PredictionIntervalLowerBound":"15",
+                     "PredictionIntervalUpperBound":"25"},
+                    {"TimePeriod":{"Start":"2026-12-12","End":"2026-12-13"},
+                     "MeanValue":"21","PredictionIntervalLowerBound":"16",
+                     "PredictionIntervalUpperBound":"26"},
+                    {"TimePeriod":{"Start":"2026-12-13","End":"2026-12-14"},
+                     "MeanValue":"22","PredictionIntervalLowerBound":"17",
+                     "PredictionIntervalUpperBound":"27"},
+                ]}
+        client = FakeCostExplorer()
+        result = worker.native_cost_forecast(
+            client,"123456789012",90.0,dt.date(2026,12,10))
+        self.assertEqual(result["nova.d28.forecast_month_usd"],153.0)
+        self.assertEqual(result["nova.d28.forecast_month_p85_lower_usd"],138.0)
+        self.assertEqual(result["nova.d28.forecast_month_p85_upper_usd"],168.0)
+        self.assertEqual(client.request["Granularity"],"DAILY")
+        self.assertEqual(client.request["PredictionIntervalLevel"],85)
+        self.assertEqual(client.request["TimePeriod"]["Start"],"2026-12-10")
+        self.assertEqual(client.request["TimePeriod"]["End"],"2027-01-01")
+
+    def test_cost_anomaly_count_uses_existing_monitor_only(self):
+        class FakePaginator:
+            def paginate(self, **kwargs):
+                self.request = kwargs
+                yield {"Anomalies":[{"AnomalyId":"a"},{"AnomalyId":"b"}]}
+        class FakeCostExplorer:
+            def get_paginator(self, name):
+                self.name = name
+                self.paginator = FakePaginator()
+                return self.paginator
+        client = FakeCostExplorer()
+        self.assertEqual(
+            worker.cost_anomaly_count(client,"arn:aws:ce::123456789012:anomalymonitor/test",
+                                      dt.date(2026,12,10)),2)
+        self.assertEqual(client.name,"get_anomalies")
+        self.assertEqual(client.paginator.request["MonitorArn"],
+                         "arn:aws:ce::123456789012:anomalymonitor/test")
+
     def test_cost_summary_separates_billing_and_resource_services(self):
         today = dt.date(2026, 12, 10)
         rows = [
