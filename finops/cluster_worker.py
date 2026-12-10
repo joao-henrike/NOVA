@@ -136,7 +136,7 @@ def cost_anomaly_count(client, monitor_arn, today):
     count = 0
     for page in paginator.paginate(
         MonitorArn=monitor_arn,
-        DateInterval={"StartDate": start.isoformat(), "EndDate": (today + dt.timedelta(days=1)).isoformat()},
+        DateInterval={"StartDate": start.isoformat(), "EndDate": today.isoformat()},
         PaginationConfig={"PageSize": 100},
     ):
         count += len(page.get("Anomalies", []))
