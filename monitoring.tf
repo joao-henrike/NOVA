@@ -368,7 +368,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
       {
         Sid      = "ReadLinkedAccountBilling"
         Effect   = "Allow"
-        Action   = ["ce:GetCostAndUsage"]
+        Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "ce:GetAnomalies"]
         Resource = "*"
       },
       {
@@ -1090,6 +1090,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "NOVA_FINOPS_BILLING_SECONDS", value = "3600" },
         { name = "NOVA_FINOPS_MONTHLY_BUDGET_USD", value = tostring(var.finops_monthly_budget_usd) },
         { name = "NOVA_FINOPS_CALCULATOR_ESTIMATE_ID", value = var.finops_calculator_estimate_id },
+        { name = "NOVA_FINOPS_COST_ANOMALY_MONITOR_ARN", value = var.finops_cost_anomaly_monitor_arn },
         { name = "NOVA_FINOPS_APP_DB_ID", value = aws_db_instance.this.identifier },
         { name = "NOVA_FINOPS_MONITORING_DB_ID", value = aws_db_instance.monitoring.identifier },
         { name = "NOVA_FINOPS_ZABBIX_SENDER", value = "127.0.0.1" }
