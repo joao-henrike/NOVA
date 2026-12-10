@@ -55,6 +55,7 @@ IMPLEMENTED = {
     "nova.d28.billing_lag_days", "nova.d28.calculator_estimate_usd",
     "nova.d28.cost_anomalies",
     "nova.d29.fargate_vcpu_hours", "nova.d29.fargate_gib_hours",
+    "nova.d29.fargate_cost_estimated_usd",
     "nova.d29.rds_cost_usd", "nova.d29.nat_cost_usd",
     "nova.d29.alb_cost_usd", "nova.d29.ecr_cost_usd",
     "nova.d29.cloudwatch_cost_usd",
