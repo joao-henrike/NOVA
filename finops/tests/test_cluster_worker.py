@@ -54,7 +54,6 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         product = {"product":{"sku":"one"},"terms":{"OnDemand":{"offer":{"priceDimensions":{
             "rate":{"beginRange":"0","endRange":"Inf","unit":"Hrs","pricePerUnit":{"USD":"0.04"}}
         }}}}
-        self.assertEqual(worker.unique_rate, worker.unique_rate)
         # Test the pure pricing-dimension reducer without AWS calls by constructing
         # a tiny fake client and patching the product query function.
         class Fake:
