@@ -22,7 +22,12 @@ def number(value):
 
 REGION = os.getenv("NOVA_FINOPS_REGION", "us-east-1")
 ACCOUNT = os.getenv("NOVA_FINOPS_ACCOUNT_ID", "")
-BILLING_VIEW_ARN = f"arn:aws:billing::{ACCOUNT}:billingview/primary"
+
+
+def primary_billing_view_arn(account_id):
+    if not re.fullmatch(r"\d{12}", account_id or ""):
+        raise ValueError("Cost Explorer billing account scope is missing or invalid")
+    return f"arn:aws:billing::{account_id}:billingview/primary"
 PROJECT = os.getenv("NOVA_FINOPS_PROJECT", "cloudstart")
 ENVIRONMENT = os.getenv("NOVA_FINOPS_ENVIRONMENT", "dev")
 PREFIX = os.getenv("NOVA_FINOPS_RESOURCE_PREFIX", "cloudstart-dev")
@@ -57,13 +62,13 @@ def project_filter(account):
         {"Tags": {"Key": "Environment", "Values": [ENVIRONMENT], "MatchOptions": ["EQUALS"]}},
     ]}
 
-def read_cost_rows(client, start, end, filter_expression):
+def read_cost_rows(client, start, end, filter_expression, billing_view_arn=None):
     """Read Cost Explorer pages explicitly: GetCostAndUsage is not a boto3 paginator."""
     rows, estimated = [], {}
     token = None
     while True:
         request = {
-            "BillingViewArn": BILLING_VIEW_ARN,
+            "BillingViewArn": billing_view_arn or primary_billing_view_arn(ACCOUNT),
             "TimePeriod": {"Start": start.isoformat(), "End": end.isoformat()},
             "Granularity": "DAILY",
             "Metrics": ["UnblendedCost"],
@@ -105,7 +110,7 @@ def native_cost_forecast(client, account_id, actual_mtd, today):
     """Use AWS Cost Explorer's daily forecast for future days; actual MTD is retained."""
     first_next_month = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
     response = client.get_cost_forecast(
-        BillingViewArn=BILLING_VIEW_ARN,
+        BillingViewArn=primary_billing_view_arn(account_id),
         TimePeriod={"Start": today.isoformat(), "End": first_next_month.isoformat()},
         Granularity="DAILY",
         Metric="UNBLENDED_COST",
