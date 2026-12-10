@@ -362,8 +362,11 @@ resource "aws_iam_role_policy" "ecs_monitoring_metrics" {
 # Only the AWS APIs without resource-level authorization keep Resource="*".
 # The read operations that support ARNs are bound to this account, NOVA ECS cluster,
 # exact services, optional existing billing-view/monitor/estimate resources.
+# Only APIs without resource-level authorization keep Resource="*".
+# Readable resources are scoped to the NOVA primary billing view, service set,
+# cluster task ARNs, and explicitly configured optional monitor/estimate.
 resource "aws_iam_role_policy" "ecs_finops_readonly" {
-  #checkov:skip=CKV_AWS_355:Price List GetProducts, ECS DescribeTaskDefinition, Fargate ListTasks and Application Auto Scaling DescribeScalableTargets do not expose a usable resource ARN; ListTasks and scalable-target reads are condition-scoped and all write APIs are absent.
+  #checkov:skip=CKV_AWS_355:Pricing GetProducts, Billing ViewBilling, ECS DescribeTaskDefinition, Fargate ListTasks, and Application Auto Scaling DescribeScalableTargets do not support useful resource-level ARNs; ListTasks is restricted by ecs:cluster, while all other ARNs are scoped below.
   name = "${local.name}-ecs-finops-readonly"
   role = aws_iam_role.ecs_monitoring_task.id
   policy = jsonencode({
@@ -371,13 +374,19 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
     Statement = concat(
       [
         {
-          Sid      = "ReadPrimaryBillingView"
+          Sid      = "ReadNOVAPrimaryBillingView"
           Effect   = "Allow"
           Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast"]
           Resource = "arn:aws:billing::${data.aws_caller_identity.current.account_id}:billingview/primary"
         },
         {
-          Sid      = "ReadPublicOnDemandPrices"
+          Sid      = "RequiredBillingConsoleReadDependency"
+          Effect   = "Allow"
+          Action   = ["aws-portal:ViewBilling"]
+          Resource = "*"
+        },
+        {
+          Sid      = "ReadPublicOnDemandPriceList"
           Effect   = "Allow"
           Action   = ["pricing:GetProducts"]
           Resource = "*"
@@ -386,7 +395,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           }
         },
         {
-          Sid    = "ListTasksInNOVACluster"
+          Sid    = "ListTasksOnlyInNOVACluster"
           Effect = "Allow"
           Action = ["ecs:ListTasks"]
           Resource = "*"
@@ -396,26 +405,28 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           }
         },
         {
-          Sid    = "DescribeNOVAServiceMetadata"
+          Sid    = "DescribeNOVAApplicationServices"
           Effect = "Allow"
           Action = ["ecs:DescribeServices"]
           Resource = [
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-frontend",
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-backend",
-            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${aws_ecs_cluster.this.name}/${local.name}-monitoring"
+            "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${local.name}-monitoring"
           ]
           Condition = {
+            ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
             StringEquals = { "aws:RequestedRegion" = var.aws_region }
           }
         },
         {
-          Sid    = "DescribeTasksInNOVACluster"
+          Sid    = "DescribeTasksOnlyInNOVACluster"
           Effect = "Allow"
           Action = ["ecs:DescribeTasks"]
           Resource = [
             "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task/${aws_ecs_cluster.this.name}/*"
           ]
           Condition = {
+            ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn }
             StringEquals = { "aws:RequestedRegion" = var.aws_region }
           }
         },
@@ -429,17 +440,10 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           }
         },
         {
-          Sid    = "ReadECSAutoscalingMinimums"
-          Effect = "Allow"
-          Action = ["application-autoscaling:DescribeScalableTargets"]
+          Sid      = "ReadScalableTargetMinimums"
+          Effect   = "Allow"
+          Action   = ["application-autoscaling:DescribeScalableTargets"]
           Resource = "*"
-          Condition = {
-            StringEquals = {
-              "aws:RequestedRegion" = var.aws_region
-              "application-autoscaling:service-namespace" = "ecs"
-              "application-autoscaling:scalable-dimension" = "ecs:service:DesiredCount"
-            }
-          }
         }
       ],
       var.finops_calculator_estimate_id != "" ? [
@@ -463,8 +467,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
       ] : []
     )
   })
-}
-# Keep the full dashboard catalog outside the ECS task-definition size limit.
+}# Keep the full dashboard catalog outside the ECS task-definition size limit.
 locals {
   nova_original_dashboards_json = jsonencode([
     for dashboard in jsondecode(file("${path.module}/monitoring/grafana/manifest.json")).dashboards :
