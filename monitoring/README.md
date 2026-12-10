@@ -136,3 +136,67 @@ Limitations: runtime Zabbix/Grafana API and AWS integration are not yet homologa
 A separate opt-in split architecture is drafted in Terraform. It defines isolated task-definition candidates for Zabbix Server, Zabbix Web, Grafana with an Nginx mTLS proxy, and Collector, plus the separate fresh-database initializer already documented elsewhere. These definitions are not the currently running combined monitoring task.
 
 See [Split task definitions](SPLIT_TASK_DEFINITIONS.md) for per-task IAM boundaries, volume and TLS materialization, required Secrets Manager JSON schema, private network flows and acceptance gates. The separate [zero-task service registration](SPLIT_SERVICE_REGISTRATION.md) candidate can register ECS service objects with `desired_count=0` and Cloud Map bindings, but it does not launch tasks or create Cloud Map instances. It does not attach an ALB target group or change the existing Grafana listener. Both candidate flags default to false. This repository change does not seed secrets/certificates, initialize the new databases, apply Terraform, scale services or cut over the existing monitoring service. Live mTLS handshakes and an independently reviewed plan remain required.
+
+## NOVA FinOps ECS sidecar
+
+The monitoring Fargate task includes a dedicated, non-essential
+\`finops-collector\` container. It starts after \`monitoring-bootstrap\` becomes
+healthy, uses temporary ECS task-role credentials, collects billing and
+capacity information, and sends numeric samples to the Zabbix trapper over the
+shared task-local \`localhost\` interface. Fargate containers in the same
+\`awsvpc\` task share the task network namespace. Grafana remains the only
+dashboard UI and stays behind the existing authenticated \`/grafana/\` route.
+
+The worker uses a separate writable \`/tmp\` volume, a health marker, a dedicated
+CloudWatch Logs group \`/ecs/cloudstart-dev/finops\`, and a non-essential
+container restart policy. FinOps collector failure therefore does not make
+the Grafana/Zabbix containers essential dependants or expose a second web
+dashboard.
+
+### Collected data and semantics
+
+- **Cost Explorer actuals:** hourly refresh of daily \`UnblendedCost\` grouped
+  by AWS service and usage type. The account query is scoped to the exact
+  linked account. The project query additionally filters the \`Project\` and
+  \`Environment\` cost-allocation tags. Enable those user-defined cost
+  allocation tags in Billing before expecting project costs; an unavailable
+  tag-filter response is not reported as zero.
+- **Forecast:** project month-to-date total plus a transparent rolling average
+  of up to seven complete, non-estimated days. It is a projection, not an
+  AWS invoice or a guaranteed bill.
+- **Pricing:** AWS Price List public On-Demand rates are accepted only when an
+  exact filter resolves to one unambiguous SKU/rate. Discounts, commitments,
+  credits, taxes, storage/IOPS, transfer, NAT/ALB variable consumption and
+  price dimensions that do not resolve uniquely are not fabricated.
+- **Fargate:** vCPU-hours and GiB-hours are sampled from running ECS tasks and
+  their task definitions every 15 minutes by default. Short task lifetimes
+  between samples can be missed; these are operational samples, not a
+  reconstruction of billable seconds.
+- **AWS Pricing Calculator:** optionally set Terraform variable
+  \`finops_calculator_estimate_id\` to the UUID of an existing workload
+  estimate. The worker calls only \`GetWorkloadEstimate\`; it never creates,
+  updates, or deletes an estimate.
+- **Optimization:** candidate idle tasks are shown only when both frontend
+  and backend utilization data are available, running count is above the
+  autoscaling minimum, and observed CPU/memory are below conservative
+  thresholds. Potential savings use public Fargate prices and are estimates.
+  Nothing is scaled down or changed automatically.
+- **Budget reference:** \`finops_monthly_budget_usd\` can populate a percentage
+  reference in Grafana. It does not create an AWS Budget or enforce a hard cap;
+  the existing managed Budget Terraform feature remains separately opt-in.
+
+The ECS task role grants read-only APIs for Cost Explorer, Price List,
+Pricing Calculator estimate retrieval, ECS inventory, and Application Auto
+Scaling minimums. The sidecar has no credentials for secret retrieval,
+deployment, task updates, scaling changes, or billing configuration.
+Billing/Price List APIs may be unavailable due to account-level service
+settings, permissions, tag activation or insufficient history; the dashboard
+keeps these fields blank rather than inventing values.
+
+Dashboards 28–30 are provisioned in the existing managed Grafana live folder.
+The global dashboard separates account bill from tag-attributed NOVA cost;
+resource breakdown explicitly labels CloudWatch as an aggregate (not
+CloudWatch Logs only); optimization panels distinguish potential savings
+from realized savings. Cost anomaly detection, realized savings and shutdown
+cost remain visibly pending because their required monitor/baseline producers
+are not enabled by this change.
