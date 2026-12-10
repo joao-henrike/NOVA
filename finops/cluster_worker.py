@@ -301,7 +301,7 @@ def cw_average(cw, metric, cluster, service, now):
     return statistics.fmean(values) if values else None
 
 def capacity_recommendations(clients, usage, rates, cluster, now):
-    idle = savings = observed = 0
+    idle = savings = observed = priced_observations = 0
     for name in (cluster.replace("-cluster","-frontend"),cluster.replace("-cluster","-backend")):
         service = usage["services"].get(name)
         if not service:
@@ -311,7 +311,6 @@ def capacity_recommendations(clients, usage, rates, cluster, now):
             ScalableDimension="ecs:service:DesiredCount").get("ScalableTargets",[])
         if len(targets) != 1:
             continue
-        reducible = max(0,int(service.get("runningCount",0))-int(targets[0]["MinCapacity"]))
         definition = usage["definitions"].get(service.get("taskDefinition"))
         if not definition:
             continue
@@ -320,16 +319,21 @@ def capacity_recommendations(clients, usage, rates, cluster, now):
         if cpu is None or memory is None:
             continue
         observed += 1
-        if reducible <= 0 or cpu >= 5.0 or memory >= 10.0:
-            continue
-        idle += reducible
         arch = definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64").lower()
         vcpu,gib = rates.get("fargate_"+arch+"_vcpu"),rates.get("fargate_"+arch+"_gib")
         task_cpu,task_mem = number(definition.get("cpu")),number(definition.get("memory"))
-        if all(v is not None for v in (vcpu,gib,task_cpu,task_mem)):
+        has_price = all(v is not None for v in (vcpu,gib,task_cpu,task_mem))
+        if has_price:
+            priced_observations += 1
+        reducible = max(0,int(service.get("runningCount",0))-int(targets[0]["MinCapacity"]))
+        if reducible <= 0 or cpu >= 5.0 or memory >= 10.0:
+            continue
+        idle += reducible
+        if has_price:
             savings += reducible*730.0*(task_cpu/1024.0*vcpu+task_mem/1024.0*gib)
-    # Publish only when both frontend and backend produced comparable observations.
-    return (idle,savings) if observed == 2 else (None,None)
+    # Only show the candidate count with comparable frontend/backend samples.
+    # Only show a dollar estimate if public rates resolved for both services.
+    return (idle, savings if priced_observations == 2 else None) if observed == 2 else (None,None)
 
 def calculator_estimate(identifier):
     if not identifier:
