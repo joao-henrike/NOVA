@@ -336,7 +336,7 @@
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Fontes e semântica**  \n• Cost Explorer: conta vinculada exata; consulta no máximo horária. Billing tem atraso.  \n• Projeto: somente linhas identificadas pelas tags Project/Environment; ausência de tags não vira US$ 0.  \n• Calculator: somente leitura de uma estimativa existente configurada por UUID.  \n• Budget: valor de referência opcional, não cria AWS Budget nem limita gastos.  \n• Pricing: preço público On-Demand; descontos, créditos e itens não correspondentes ficam fora.  \n• Projeção: AWS Cost Explorer Forecast com intervalo de confiança de 85%; fallback rolling só quando a API não tem histórico suficiente.  \n• Anomalias: GetAnomalies em monitor preexistente; sem ARN configurado, o painel explicita a configuração pendente."
+        "content": "**Confiabilidade, fontes e semântica**  \n• Cost Explorer: conta vinculada exata; consulta no máximo horária. Billing tem atraso.  \n• Projeto: somente linhas identificadas pelas tags Project/Environment; ausência de tags não vira US$ 0.  \n• Calculator: somente leitura de uma estimativa existente configurada por UUID.  \n• Budget: valor de referência opcional, não cria AWS Budget nem limita gastos.  \n• Pricing: preço público On-Demand; descontos, créditos e itens não correspondentes ficam fora.  \n• Projeção: AWS Cost Explorer Forecast com intervalo de confiança de 85%; fallback rolling só quando a API não tem histórico suficiente.  \n• Anomalias: GetAnomalies em monitor preexistente; sem ARN configurado, o painel explicita a configuração pendente."
       },
       "id": 7,
       "gridPos": {
