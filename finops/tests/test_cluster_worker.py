@@ -1,7 +1,14 @@
 import datetime as dt
+import importlib.util
+from pathlib import Path
 import unittest
 
-from finops import cluster_worker as worker
+WORKER_PATH = Path(__file__).resolve().parents[1] / "cluster_worker.py"
+WORKER_SPEC = importlib.util.spec_from_file_location("nova_finops_cluster_worker", WORKER_PATH)
+if WORKER_SPEC is None or WORKER_SPEC.loader is None:
+    raise RuntimeError("Unable to load the ECS FinOps worker module")
+worker = importlib.util.module_from_spec(WORKER_SPEC)
+WORKER_SPEC.loader.exec_module(worker)
 
 
 class FinOpsClusterWorkerTests(unittest.TestCase):
