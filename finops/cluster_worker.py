@@ -30,6 +30,7 @@ SERVICES = tuple(PREFIX + "-" + n for n in ("frontend", "backend", "monitoring")
 APP_DB = os.getenv("NOVA_FINOPS_APP_DB_ID", PREFIX + "-db")
 MONITORING_DB = os.getenv("NOVA_FINOPS_MONITORING_DB_ID", PREFIX + "-monitoring-db")
 CALCULATOR_ID = os.getenv("NOVA_FINOPS_CALCULATOR_ESTIMATE_ID", "").strip()
+ANOMALY_MONITOR_ARN = os.getenv("NOVA_FINOPS_COST_ANOMALY_MONITOR_ARN", "").strip()
 BUDGET_USD = number(os.getenv("NOVA_FINOPS_MONTHLY_BUDGET_USD", "0")) or 0.0
 INTERVAL = max(300, min(3600, int(os.getenv("NOVA_FINOPS_COLLECTION_SECONDS", "900"))))
 BILLING_INTERVAL = max(3600, int(os.getenv("NOVA_FINOPS_BILLING_SECONDS", "3600")))
@@ -86,6 +87,50 @@ def forecast_month(mtd, daily, estimated, today):
     result = mtd + average * max(0, remaining)
     return result if math.isfinite(result) and result >= 0 else None
 
+def native_cost_forecast(client, account_id, actual_mtd, today):
+    """Use AWS Cost Explorer's daily forecast for future days; actual MTD is retained."""
+    first_next_month = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    response = client.get_cost_forecast(
+        TimePeriod={"Start": today.isoformat(), "End": first_next_month.isoformat()},
+        Granularity="DAILY",
+        Metric="UNBLENDED_COST",
+        PredictionIntervalLevel=85,
+        Filter=project_filter(account_id),
+    )
+    future = [
+        row for row in response.get("ForecastResultsByTime", [])
+        if as_date(row["TimePeriod"]["Start"]) > today
+    ]
+    if not future:
+        return {}
+    means = [number(row.get("MeanValue")) for row in future]
+    means = [value for value in means if value is not None]
+    if not means:
+        return {}
+    result = {"nova.d28.forecast_month_usd": actual_mtd + sum(means)}
+    lower = [number(row.get("PredictionIntervalLowerBound")) for row in future]
+    upper = [number(row.get("PredictionIntervalUpperBound")) for row in future]
+    if all(value is not None for value in lower):
+        result["nova.d28.forecast_month_p85_lower_usd"] = actual_mtd + sum(lower)
+    if all(value is not None for value in upper):
+        result["nova.d28.forecast_month_p85_upper_usd"] = actual_mtd + sum(upper)
+    return result
+
+
+def cost_anomaly_count(client, monitor_arn, today):
+    """Read anomalies for an already existing monitor; never create a monitor."""
+    start = month_start(today)
+    paginator = client.get_paginator("get_anomalies")
+    count = 0
+    for page in paginator.paginate(
+        MonitorArn=monitor_arn,
+        DateInterval={"StartDate": start.isoformat(), "EndDate": (today + dt.timedelta(days=1)).isoformat()},
+        PaginationConfig={"PageSize": 100},
+    ):
+        count += len(page.get("Anomalies", []))
+    return count
+
+
 def summarize_costs(account_rows, account_days, project_rows, project_days, today, budget=0.0):
     metrics = {}
     start = month_start(today)
@@ -112,6 +157,8 @@ def summarize_costs(account_rows, account_days, project_rows, project_days, toda
     if yesterday in project_days:
         metrics["nova.d28.cost_daily_usd"] = daily.get(yesterday, 0.0)
     metrics["nova.d28.cost_month_usd"] = mtd
+    # Keep a local projection as a fallback when Cost Explorer forecast history
+    # is not yet sufficient. The hourly refresh prefers AWS's own forecast.
     projection = forecast_month(mtd, daily, project_days, today)
     if projection is not None:
         metrics["nova.d28.forecast_month_usd"] = projection
@@ -367,11 +414,29 @@ def cycle(api,state,now):
                     metrics["nova.d28.calculator_estimate_usd"]=estimate
             except Exception as exc:
                 print("NOVA FinOps Calculator unavailable: "+type(exc).__name__,flush=True)
+        if project_rows:
+            actual_mtd=sum(
+                row["amount"] for row in project_rows
+                if start <= row["day"] <= today
+            )
+            try:
+                metrics.update(native_cost_forecast(api["ce"], ACCOUNT, actual_mtd, today))
+            except Exception as exc:
+                print("NOVA FinOps native forecast unavailable; rolling fallback retained: "+type(exc).__name__,flush=True)
+        if ANOMALY_MONITOR_ARN:
+            try:
+                metrics["nova.d28.cost_anomalies"]=cost_anomaly_count(
+                    api["ce"], ANOMALY_MONITOR_ARN, today
+                )
+            except Exception as exc:
+                print("NOVA FinOps anomaly query unavailable: "+type(exc).__name__,flush=True)
         print(json.dumps({"event":"nova_finops_billing_refresh",
                           "account_groups":len(account_rows),
                           "project_groups":len(project_rows),
                           "account_scope":"available" if account_days else "unavailable",
                           "project_scope":"available" if project_rows else "untagged_or_unavailable",
+                          "forecast_source":"cost_explorer" if "nova.d28.forecast_month_p85_lower_usd" in metrics else "rolling_fallback",
+                          "anomaly_monitor_configured":bool(ANOMALY_MONITOR_ARN),
                           "timestamp":clock}),flush=True)
 
     if clock-state["pricing_at"]>=86400:
