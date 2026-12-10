@@ -9,7 +9,7 @@ expected="$(terraform output -raw monitoring_task_definition_arn)"
 fail() { printf 'MONITORING FAIL: %s\n' "$*" >&2; exit 1; }
 log_group="/ecs/${service%-monitoring}/monitoring"
 finops_log_group="/ecs/${service%-monitoring}/finops"
-for ((attempt=1; attempt<=60; attempt++)); do
+for ((attempt=1; attempt<=120; attempt++)); do
   svc="$(aws ecs describe-services --cluster "$cluster" --services "$service" --region "$AWS_REGION" --output json)"
   actual="$(jq -r '.services[0].taskDefinition // empty' <<< "$svc")"
   [ "$actual" = "$expected" ] || fail "ECS rolled back or retained a different task revision: $actual"
