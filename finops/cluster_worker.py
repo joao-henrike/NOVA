@@ -335,13 +335,12 @@ def capacity_recommendations(clients, usage, rates, cluster, now):
     # Only show a dollar estimate if public rates resolved for both services.
     return (idle, savings if priced_observations == 2 else None) if observed == 2 else (None,None)
 
-def calculator_estimate(identifier):
+def calculator_estimate(client, identifier):
     if not identifier:
         return None
     if not re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",identifier):
         raise ValueError("Pricing Calculator estimate ID must be a UUID")
-    import boto3
-    result = boto3.client("bcm-pricing-calculator",region_name="us-east-1").get_workload_estimate(identifier=identifier)
+    result = client.get_workload_estimate(identifier=identifier)
     amount = number(result.get("totalCost"))
     return amount if result.get("status")=="VALID" and result.get("costCurrency")=="USD" and amount is not None else None
 
@@ -383,14 +382,19 @@ def send_zabbix(rows):
 def clients():
     import boto3
     from botocore.config import Config
-    cfg=Config(retries={"max_attempts":5,"mode":"standard"},connect_timeout=5,read_timeout=40)
+    config = Config(
+        retries={"max_attempts": 5, "mode": "standard"},
+        connect_timeout=5,
+        read_timeout=40,
+    )
     return {
-        "ce":boto3.client("ce",region_name="us-east-1",config=cfg),
-        "pricing":boto3.client("pricing",region_name="us-east-1",config=cfg),
-        "ecs":boto3.client("ecs",region_name=REGION,config=cfg),
-        "rds":boto3.client("rds",region_name=REGION,config=cfg),
-        "cloudwatch":boto3.client("cloudwatch",region_name=REGION,config=cfg),
-        "autoscaling":boto3.client("application-autoscaling",region_name=REGION,config=cfg),
+        "ce": boto3.client("ce", region_name="us-east-1", config=config),
+        "pricing": boto3.client("pricing", region_name="us-east-1", config=config),
+        "calculator": boto3.client("bcm-pricing-calculator", region_name="us-east-1", config=config),
+        "ecs": boto3.client("ecs", region_name=REGION, config=config),
+        "rds": boto3.client("rds", region_name=REGION, config=config),
+        "cloudwatch": boto3.client("cloudwatch", region_name=REGION, config=config),
+        "autoscaling": boto3.client("application-autoscaling", region_name=REGION, config=config),
     }
 
 def cycle(api,state,now):
@@ -430,7 +434,7 @@ def cycle(api,state,now):
             print("NOVA FinOps tagged project billing unavailable: "+type(exc).__name__,flush=True)
         if CALCULATOR_ID:
             try:
-                estimate=calculator_estimate(CALCULATOR_ID)
+                estimate=calculator_estimate(api['calculator'],CALCULATOR_ID)
                 if estimate is not None:
                     metrics["nova.d28.calculator_estimate_usd"]=estimate
             except Exception as exc:
