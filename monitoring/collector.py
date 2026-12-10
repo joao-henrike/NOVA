@@ -479,16 +479,20 @@ def live_dashboard(doc, implemented):
         out.append({
             "id": i + 1,
             "title": panel["title"],
-            "type": panel.get("type", "timeseries"),
+            "type": panel.get("type", "timeseries") if is_finops else "timeseries",
             "datasource": DS,
-            "gridPos": panel.get("gridPos") or {
+            "gridPos": (panel.get("gridPos") if is_finops else {
                 "x": (i % 2) * 12, "y": 4 + (i // 2) * 8, "w": 12, "h": 8,
-            },
-            "fieldConfig": field_config,
+            }),
+            "fieldConfig": (field_config if is_finops else {
+                "defaults": {"unit": unit, "noValue": "Sem dados",
+                             "custom": {"spanNulls": False}},
+                "overrides": [],
+            }),
             "targets": [panel["target"]],
-            "options": panel.get("options") or {
+            "options": (panel.get("options") if is_finops else {
                 "legend": {"displayMode": "table", "placement": "bottom"},
-            },
+            }),
         })
     return {
         "id": None,
