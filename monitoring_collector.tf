@@ -20,7 +20,7 @@ locals {
           options     = try(p.options, {})
           target      = try(p.targets[0], null)
         } if contains(["nova-cloudwatch", "nova-zabbix"], try(p.datasource.uid, "")) ||
-             (contains(["nova-28-finops-global", "nova-29-finops-resources", "nova-30-finops-optimization"], d.uid) && try(p.type, "") == "text")
+        (contains(["nova-28-finops-global", "nova-29-finops-resources", "nova-30-finops-optimization"], d.uid) && try(p.type, "") == "text")
       ]
     }
   ]
