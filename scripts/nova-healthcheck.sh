@@ -278,7 +278,7 @@ section 'FINOPS COLETOR CONTINUO (TAREFA ATUAL)'
 if [[ -n "${monitor_task:-}" ]]; then
   finops_task_id="${monitor_task##*/}"
   finops_stream="finops-collector/finops-collector/$finops_task_id"
-  finops_logs="$(aws_json logs get-log-events --log-group-name "/ecs/${BASE_NAME}/finops" --log-stream-name "$finops_stream" --start-from-head false --limit 100)" || finops_logs=''
+  finops_logs="$(aws_json logs get-log-events --log-group-name "/ecs/${BASE_NAME}/finops" --log-stream-name "$finops_stream" --limit 100)" || finops_logs=''
   if [[ -z "$finops_logs" ]]; then
     warn 'FinOps NOVA' 'Log stream da tarefa atual indisponivel'
   elif jq -e '.events[]?.message | try fromjson | select(.event=="nova_finops_cycle" and (.metrics_sent // 0)>0)' <<<"$finops_logs" >/dev/null 2>&1; then
