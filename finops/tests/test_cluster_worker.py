@@ -140,9 +140,23 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertIn("nova.d28.tag_coverage_pct", result)
 
     def test_price_requires_one_exact_sku(self):
-        product = {"product":{"sku":"one"},"terms":{"OnDemand":{"offer":{"priceDimensions":{
-            "rate":{"beginRange":"0","endRange":"Inf","unit":"Hrs","pricePerUnit":{"USD":"0.04"}}
-        }}}}
+        product = {
+            "product": {"sku": "one"},
+            "terms": {
+                "OnDemand": {
+                    "offer": {
+                        "priceDimensions": {
+                            "rate": {
+                                "beginRange": "0",
+                                "endRange": "Inf",
+                                "unit": "Hrs",
+                                "pricePerUnit": {"USD": "0.04"},
+                            }
+                        }
+                    }
+                }
+            },
+        }
         # Test the pure pricing-dimension reducer without AWS calls by constructing
         # a tiny fake client and patching the product query function.
         class Fake:
