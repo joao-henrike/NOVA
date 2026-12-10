@@ -11,9 +11,9 @@
   "schemaVersion": 39,
   "version": 1,
   "editable": true,
-  "refresh": "5m",
+  "refresh": "15m",
   "time": {
-    "from": "now-6h",
+    "from": "now-30d",
     "to": "now"
   },
   "templating": {
@@ -168,7 +168,7 @@
     "list": []
   },
   "links": [],
-  "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
+  "description": "NOVA FinOps optimization: recomendações de capacidade usando CloudWatch, mínimos de autoscaling e preços públicos; nenhuma ação automática.",
   "panels": [
     {
       "title": "Estado da integração",
@@ -2266,8 +2266,8 @@
       }
     },
     {
-      "title": "PENDENTE | idle tasks",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 idle_tasks. Não preencher com valores simulados.",
+      "title": "Tarefas com capacidade ociosa candidata",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -2276,7 +2276,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -2317,8 +2317,8 @@
       }
     },
     {
-      "title": "PENDENTE | estimated savings usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 estimated_savings_usd. Não preencher com valores simulados.",
+      "title": "Economia potencial mensal (USD) · estimada",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -2327,7 +2327,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -2368,8 +2368,8 @@
       }
     },
     {
-      "title": "PENDENTE | realized savings usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 realized_savings_usd. Não preencher com valores simulados.",
+      "title": "PENDENTE · Economia realizada (baseline/histórico)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -2378,7 +2378,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -2419,8 +2419,8 @@
       }
     },
     {
-      "title": "PENDENTE | shutdown cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 shutdown_cost_usd. Não preencher com valores simulados.",
+      "title": "PENDENTE · Custo de shutdown (histórico operacional)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -2429,7 +2429,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -2470,8 +2470,8 @@
       }
     },
     {
-      "title": "PENDENTE | monitoring cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 monitoring_cost_usd. Não preencher com valores simulados.",
+      "title": "Monitoring · run-rate mensal (USD) · estimado",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -2480,7 +2480,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
@@ -2521,8 +2521,8 @@
       }
     },
     {
-      "title": "PENDENTE | pricing age seconds",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 pricing_age_seconds. Não preencher com valores simulados.",
+      "title": "Idade dos preços públicos consultados (s)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
       "type": "timeseries",
       "datasource": {
         "type": "alexanderzobnin-zabbix-datasource",
@@ -2531,7 +2531,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "Coleta pendente",
+          "noValue": "Sem dados",
           "custom": {
             "spanNulls": false
           }
