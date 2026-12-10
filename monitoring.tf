@@ -368,7 +368,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
       {
         Sid      = "ReadLinkedAccountBilling"
         Effect   = "Allow"
-        Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "ce:GetAnomalies"]
+        Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "ce:GetAnomalies", "aws-portal:ViewBilling"]
         Resource = "*"
       },
       {
