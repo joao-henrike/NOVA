@@ -1123,7 +1123,7 @@ resource "aws_ecs_task_definition" "monitoring" {
         interval    = 60
         timeout     = 10
         retries     = 3
-        startPeriod = 300
+        startPeriod = 900
       }
     }
   ])
