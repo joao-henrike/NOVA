@@ -127,6 +127,54 @@ def tabular(report):
             rows["Métricas"].append([source, key, value])
     for row in op.get("ecs", []):
         rows["ECS"].append([row["component"], row["running"], row["desired"]])
+    extended = bill.get("extended") or {}
+    sections = extended.get("sections") or {}
+    if extended:
+        rows["Fontes ampliadas"] = [["Consulta diária", "Status", "Coleta UTC"]]
+        rows["Análise ampliada"] = [["Escopo", "Período", "Dimensão 1", "Dimensão 2", "USD", "Estimado"]]
+        for name, section in sorted(sections.items()):
+            rows["Fontes ampliadas"].append([name, section["status"], date_text(extended.get("timestamp"))])
+            for row in section.get("rows", []):
+                keys = row["keys"]
+                rows["Análise ampliada"].append([name, row["period"], keys[0], keys[1] if len(keys)>1 else "", row["usd"], str(row["estimated"])])
+        fx = extended.get("fx") or {}
+        rate = fx.get("brl_per_usd")
+        rows["Câmbio PTAX"] = [["Escopo", "USD MTD", "BRL referência", "BRL por USD", "Data PTAX"]]
+        for scope in ("account", "project"):
+            amount = (bill.get(scope) or {}).get("total_usd")
+            rows["Câmbio PTAX"].append([scope, amount, amount * rate if num(amount) and num(rate) else None, rate, fx.get("date")])
+        totals = {}
+        for name in ("account_monthly", "project_monthly"):
+            for item in (sections.get(name) or {}).get("rows", []):
+                key = (name, item["period"])
+                totals[key] = totals.get(key, 0) + item["usd"]
+        rows["Comparação mensal"] = [["Escopo", "Mês", "USD", "Variação USD vs mês anterior disponível", "Observação"]]
+        for (name, month), amount in sorted(totals.items()):
+            date = dt.date.fromisoformat(month)
+            previous = (date - dt.timedelta(days=1)).replace(day=1).isoformat()
+            prior = totals.get((name, previous))
+            current = month[:7] == report["generated_at"][:7]
+            rows["Comparação mensal"].append([name, month, amount, amount-prior if prior is not None and not current else None,
+                                               "MTD parcial" if current else "Mês calendário; sujeito a ajustes AWS"])
+    if "scenarios" in op:
+        rows["Cenários Fargate"] = [["Cenário", "Frontend", "Backend", "Monitoring", "Horas", "USD/h em execução", "USD período", "Diferença USD"]]
+        for row in op["scenarios"]:
+            rows["Cenários Fargate"].append([row["name"], row["frontend"], row["backend"], row["monitoring"], row["hours"],
+                                            row["usd_per_hour"], row["usd"], row["difference_usd"]])
+    # Actual charges for all services and transfer usage; independent overlapping breakdowns.
+    if bill:
+        rows["Serviços e transferência"] = [["Escopo", "Serviço", "USD MTD", "USD tipos de transferência identificados"]]
+        for scope in ("account", "project"):
+            totals = {}
+            transfer = {}
+            for row in (bill.get(scope) or {}).get("usage", []):
+                name = row["service"]
+                totals[name] = totals.get(name, 0) + row["usd"]
+                usage = row["usage_type"].lower()
+                if "datatransfer" in usage or "data-transfer" in usage:
+                    transfer[name] = transfer.get(name, 0) + row["usd"]
+            for name, amount in sorted(totals.items(), key=lambda item: abs(item[1]), reverse=True):
+                rows["Serviços e transferência"].append([scope, name, amount, transfer.get(name)])
     return rows
 
 
@@ -202,7 +250,8 @@ def render(report, tables):
         body = "".join("<tr>" + "".join(f"<td>{esc(v)}</td>" for v in row) + "</tr>" for row in rows[1:])
         sections.append(f'<section><h2>{esc(name)}</h2><div class="scroll"><table><thead><tr>{header}</tr></thead><tbody>{body or "<tr><td>Sem dados disponíveis</td></tr>"}</tbody></table></div></section>')
     service_totals = {}
-    for row in (bill.get("project") or {}).get("usage", []):
+    chart_scope = "project" if (bill.get("project") or {}).get("available") else "account"
+    for row in (bill.get(chart_scope) or {}).get("usage", []):
         service_totals[row["service"]] = service_totals.get(row["service"], 0) + row["usd"]
     if not service_totals:
         service_totals = {}
@@ -217,10 +266,10 @@ def render(report, tables):
 <header><div><div class="eyebrow">NOVA / FINANCIAL OPERATIONS</div><h1>Cost Intelligence</h1><p>Relatório privado · USD · {esc(report["generated_at"])}</p></div><button id="print">Exportar PDF / imprimir</button></header>
 <div class="notice">Billing: <b>{esc(billing_status)}</b> · {esc(date_text(bill.get("timestamp")))}<br>Operacional: <b>{esc(operational_status)}</b> · {esc(date_text(op.get("timestamp")))}<br>Período: {esc(bill.get("period_start"))} até {esc(bill.get("period_end_exclusive"))} (exclusivo).<br>Conta e projeto por tags são escopos sobrepostos; não somar. Estimativas e telemetria não são fatura. Valores negativos podem incluir ajustes. Ausência não equivale a zero.</div>
 <div class="grid">{card_html}</div>
-<section><h2>Distribuição NOVA por serviço</h2>{bars or "<p>Sem custos tagueados disponíveis.</p>"}</section>
+<section><h2>Distribuição por serviço · {esc("NOVA por tags" if chart_scope == "project" else "Conta AWS")}</h2>{bars or "<p>Sem custos disponíveis.</p>"}</section>
 <label for="filter">Filtrar tabelas</label> <input id="filter" type="search" placeholder="Serviço, usage type, métrica...">
 {"".join(sections)}
-<footer><p>Fontes: AWS Cost Explorer, Price List, Pricing Calculator (opcional), ECS, CloudWatch Metrics. Logs: bytes/eventos recebidos, não bytes faturados. Simulação de ingestão usa primeira faixa pública Standard × GB decimal, sem descontos ou tier efetivo; não adicionar à fatura. USD efetivo/unidade é custo líquido do grupo dividido por quantidade de unidade única, não tarifa contratual. Arquivo confidencial; não publique.</p></footer>
+<footer><p>As análises por serviço, região, tipo de compra e tipo de registro são visões sobrepostas: não somar. PTAX venda é referência indicativa, não câmbio da fatura. Cenários cobrem somente Fargate, excluem impostos, RDS, NAT, ALB, storage e demais serviços. Transferência identifica tipos de uso por nome; não mede origem/destino. Fontes: AWS Cost Explorer, Price List, Pricing Calculator (opcional), ECS, CloudWatch Metrics, BCB. Logs: bytes/eventos recebidos, não bytes faturados. Simulação de ingestão usa primeira faixa pública Standard × GB decimal, sem descontos ou tier efetivo; não adicionar à fatura. USD efetivo/unidade é custo líquido do grupo dividido por quantidade de unidade única, não tarifa contratual. Arquivo confidencial; não publique.</p></footer>
 <script>document.getElementById('print').addEventListener('click',()=>window.print());document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q));}});</script></main></body></html>"""
 
 

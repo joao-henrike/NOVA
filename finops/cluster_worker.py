@@ -114,6 +114,137 @@ def read_cost_rows(client, start, end, filter_expression, billing_view_arn=None)
             raise RuntimeError("Cost Explorer pagination repeated a token")
         seen_tokens.add(token)
 
+def monthly_start(today, months):
+    index = today.year * 12 + today.month - 1 - months
+    return dt.date(index // 12, index % 12 + 1, 1)
+
+
+def cost_breakdown(client, start, end, dimensions, filter_expression, granularity="MONTHLY"):
+    """Bounded read-only query; never publish incomplete paginated results."""
+    request = {
+        "BillingViewArn": primary_billing_view_arn(ACCOUNT),
+        "TimePeriod": {"Start": start.isoformat(), "End": end.isoformat()},
+        "Granularity": granularity, "Metrics": ["UnblendedCost"],
+        "GroupBy": [{"Type": "DIMENSION", "Key": k} for k in dimensions],
+        "Filter": filter_expression,
+    }
+    rows, seen = [], set()
+    for _ in range(12):
+        page = client.get_cost_and_usage(**request)
+        for period in page.get("ResultsByTime", []):
+            date = as_date(period["TimePeriod"]["Start"])
+            if not start <= date < end:
+                raise ValueError("Unexpected period")
+            for group in period.get("Groups", []):
+                metric = group.get("Metrics", {}).get("UnblendedCost", {})
+                amount = number(metric.get("Amount"))
+                keys = group.get("Keys", [])
+                if amount is None or metric.get("Unit") != "USD" or len(keys) != len(dimensions):
+                    raise ValueError("Invalid billing group")
+                rows.append({"period": date.isoformat(), "keys": [str(k) for k in keys],
+                             "usd": amount, "estimated": bool(period.get("Estimated", True))})
+                if len(rows) > 6000:
+                    raise ValueError("Billing group limit")
+        token = page.get("NextPageToken")
+        if not token:
+            return rows
+        if token in seen:
+            raise ValueError("Repeated billing token")
+        seen.add(token)
+        request["NextPageToken"] = token
+    raise ValueError("Billing page limit")
+
+
+def ptax_reference(today):
+    """BCB closing USD sell rate, not the invoice conversion or live market FX."""
+    import urllib.parse
+    import urllib.request
+    start = today - dt.timedelta(days=10)
+    query = urllib.parse.urlencode({
+        "@dataInicial": "'" + start.strftime("%m-%d-%Y") + "'",
+        "@dataFinal": "'" + today.strftime("%m-%d-%Y") + "'",
+        "$format": "json", "$top": "100",
+    })
+    url = ("https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/"
+           "CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinal)?" + query)
+    # Disallow redirects to arbitrary endpoints.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    with urllib.request.build_opener(NoRedirect()).open(url, timeout=10) as response:
+        payload = response.read(100001)
+    if len(payload) > 100000:
+        raise ValueError("FX payload limit")
+    candidates = []
+    for row in json.loads(payload).get("value", []):
+        day = as_date(str(row["dataHoraCotacao"])[:10])
+        rate = number(row.get("cotacaoVenda"))
+        if start <= day <= today and rate is not None and rate > 0:
+            candidates.append((day, rate))
+    if not candidates:
+        return None
+    day, rate = max(candidates)
+    return {"date": day.isoformat(), "brl_per_usd": rate, "source": "BCB PTAX venda"}
+
+
+def extended_billing(client, today):
+    """Daily account/project history and independent billing dimensions."""
+    end = today + dt.timedelta(days=1)
+    result = {"timestamp": int(dt.datetime.now(UTC).timestamp()), "sections": {}, "fx": None}
+    queries = (
+        ("account_monthly", monthly_start(today, 12), ["SERVICE"], account_filter(ACCOUNT)),
+        ("project_monthly", monthly_start(today, 12), ["SERVICE"], project_filter(ACCOUNT)),
+        ("account_regions", month_start(today), ["REGION", "SERVICE"], account_filter(ACCOUNT)),
+        ("account_commitments", month_start(today), ["RECORD_TYPE", "SERVICE"], account_filter(ACCOUNT)),
+        ("account_purchase_type", month_start(today), ["PURCHASE_TYPE", "SERVICE"], account_filter(ACCOUNT)),
+    )
+    for name, start, dims, scope in queries:
+        try:
+            rows = cost_breakdown(client, start, end, dims, scope)
+            result["sections"][name] = {"status": "available" if rows else "no_rows",
+                                         "dimensions": dims, "rows": rows}
+        except Exception as exc:
+            result["sections"][name] = {"status": "unavailable", "dimensions": dims, "rows": []}
+            print("NOVA FinOps extended " + name + ": " + safe_error_code(exc), flush=True)
+    try:
+        result["fx"] = ptax_reference(today)
+    except Exception as exc:
+        print("NOVA FinOps PTAX unavailable: " + type(exc).__name__, flush=True)
+    return result
+
+
+def compute_scenarios(usage, rates):
+    """Fargate provisioned capacity scenarios, not total stack costs."""
+    if not usage or len(usage.get("services", {})) != 3:
+        return []
+    specs = {}
+    for label in ("frontend", "backend", "monitoring"):
+        svc = usage["services"].get(PREFIX + "-" + label)
+        if not svc:
+            return []
+        definition = usage.get("definitions", {}).get(svc.get("taskDefinition"), {})
+        arch = definition.get("runtimePlatform", {}).get("cpuArchitecture", "X86_64").lower()
+        cpu, mem = number(definition.get("cpu")), number(definition.get("memory"))
+        vcpu, gib = rates.get("fargate_" + arch + "_vcpu"), rates.get("fargate_" + arch + "_gib")
+        count = number(svc.get("runningCount"))
+        if any(v is None or v < 0 for v in (cpu, mem, vcpu, gib, count)):
+            return []
+        specs[label] = (count, cpu / 1024 * vcpu + mem / 1024 * gib)
+    base = sum(count * rate for count, rate in specs.values())
+    scenarios = []
+    for label, front, back, mon, hours in (
+        ("Capacidade observada", specs["frontend"][0], specs["backend"][0], specs["monitoring"][0], 730),
+        ("2+2 tasks (referência)", 2, 2, specs["monitoring"][0], 730),
+        ("6+6 tasks (referência)", 6, 6, specs["monitoring"][0], 730),
+        ("Pausa de 8h/dia (Fargate apenas)", specs["frontend"][0], specs["backend"][0], specs["monitoring"][0], 730 * 2 / 3),
+    ):
+        hourly = front * specs["frontend"][1] + back * specs["backend"][1] + mon * specs["monitoring"][1]
+        scenarios.append({"name": label, "frontend": front, "backend": back, "monitoring": mon,
+                          "hours": hours, "usd_per_hour": hourly, "usd": hourly * hours,
+                          "difference_usd": hourly * hours - base * 730})
+    return scenarios
+
+
 def forecast_month(mtd, daily, estimated, today):
     complete = sorted(d for d, is_estimated in estimated.items()
                       if d < today and not is_estimated)[-7:]
@@ -431,6 +562,7 @@ def refresh_rates(pricing, rds_records, architectures):
     for record in rds_records:
         ident = record["DBInstanceIdentifier"]
         rates["rds_"+ident] = unique_rate(pricing,"AmazonRDS",{
+            "usagetype": "USE1-" + ("Multi-AZUsage:" if record.get("MultiAZ") else "InstanceUsage:") + record.get("DBInstanceClass", ""),
             "instanceType":record.get("DBInstanceClass",""),
             "databaseEngine":"PostgreSQL",
             "deploymentOption":"Multi-AZ" if record.get("MultiAZ") else "Single-AZ",
@@ -718,6 +850,10 @@ def cycle(api,state,now):
             metrics["nova.d01.cost_month_usd"]=metrics["nova.d28.cost_month_usd"]
         if "s3" in api:
             state["live_billing"] = billing_report(account_rows, account_days, project_rows, project_days, now, metrics)
+            if clock - state.get("extended_at", 0) >= 86400:
+                state["extended_at"] = clock
+                state["extended"] = extended_billing(api["ce"], today)
+            state["live_billing"]["extended"] = state.get("extended")
             persist_report(api["s3"], state["live_billing"])
         print(json.dumps({"event":"nova_finops_billing_refresh",
                           "account_groups":len(account_rows),
@@ -786,6 +922,7 @@ def cycle(api,state,now):
             "logs": observed_logs,
             "pricing_timestamp": state["pricing_at"] or None,
             "rates": {k: v for k, v in rates.items() if not k.startswith("rds_")},
+            "scenarios": compute_scenarios(usage, rates),
             "rds_rates": [{"component": label, "usd_per_hour": rates.get("rds_" + ident)}
                           for label, ident in (("application", APP_DB), ("monitoring", MONITORING_DB))],
             "ecs": [{"component": label,
