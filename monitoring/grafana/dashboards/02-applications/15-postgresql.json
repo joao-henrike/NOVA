@@ -1,15 +1,16 @@
 {
   "id": null,
   "uid": "nova-15-postgresql",
-  "title": "15 | PostgreSQL | Database Performance",
+  "title": "15 | PostgreSQL",
   "tags": [
     "nova",
     "template",
-    "02-applications"
+    "02-applications",
+    "nova-v2"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "5m",
   "time": {
@@ -59,28 +60,55 @@
   "annotations": {
     "list": []
   },
-  "links": [],
+  "links": [
+    {
+      "title": "Navegação NOVA",
+      "type": "dashboards",
+      "tags": [
+        "nova"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
   "panels": [
     {
-      "title": "Estado da integração",
+      "title": "NOVA | Contexto e leitura",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 15**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "## PostgreSQL\nÚltima amostra no intervalo selecionado. Ausência de dados não equivale a zero. Indicadores não instrumentados permanecem identificados; consulte o catálogo para os requisitos completos."
       },
       "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 5
+        "h": 4
+      }
+    },
+    {
+      "id": 25,
+      "type": "text",
+      "title": "Seção | Indicadores prioritários",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores prioritários**"
       }
     },
     {
       "title": "app — CPUUtilization",
       "description": "CloudWatch AWS/RDS / CPUUtilization; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -89,24 +117,29 @@
         "defaults": {
           "unit": "percent",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -133,15 +166,15 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
-      "title": "app — CPUCreditBalance",
-      "description": "CloudWatch AWS/RDS / CPUCreditBalance; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "title": "app — DatabaseConnections",
+      "description": "CloudWatch AWS/RDS / DatabaseConnections; dimensão e disponibilidade dependem do deploy real.",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -150,24 +183,155 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/RDS",
+          "metricName": "DatabaseConnections",
+          "dimensions": {
+            "DBInstanceIdentifier": "$appdb"
+          },
+          "region": "$region",
+          "statistic": "Average",
+          "period": "300",
+          "matchExact": true
         }
+      ],
+      "id": 5,
+      "gridPos": {
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "app — FreeStorageSpace",
+      "description": "CloudWatch AWS/RDS / FreeStorageSpace; dimensão e disponibilidade dependem do deploy real.",
+      "type": "stat",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/RDS",
+          "metricName": "FreeStorageSpace",
+          "dimensions": {
+            "DBInstanceIdentifier": "$appdb"
+          },
+          "region": "$region",
+          "statistic": "Average",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "app — CPUCreditBalance",
+      "description": "CloudWatch AWS/RDS / CPUCreditBalance; dimensão e disponibilidade dependem do deploy real.",
+      "type": "stat",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -193,10 +357,25 @@
       ],
       "id": 3,
       "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 26,
+      "type": "text",
+      "title": "Seção | Capacidade e saturação",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Capacidade e saturação**"
       }
     },
     {
@@ -212,13 +391,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -227,7 +416,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -261,128 +451,6 @@
       }
     },
     {
-      "title": "app — DatabaseConnections",
-      "description": "CloudWatch AWS/RDS / DatabaseConnections; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/RDS",
-          "metricName": "DatabaseConnections",
-          "dimensions": {
-            "DBInstanceIdentifier": "$appdb"
-          },
-          "region": "$region",
-          "statistic": "Average",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 5,
-      "gridPos": {
-        "x": 12,
-        "y": 13,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "app — FreeStorageSpace",
-      "description": "CloudWatch AWS/RDS / FreeStorageSpace; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/RDS",
-          "metricName": "FreeStorageSpace",
-          "dimensions": {
-            "DBInstanceIdentifier": "$appdb"
-          },
-          "region": "$region",
-          "statistic": "Average",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 6,
-      "gridPos": {
-        "x": 0,
-        "y": 21,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
       "title": "monitoring — CPUUtilization",
       "description": "CloudWatch AWS/RDS / CPUUtilization; dimensão e disponibilidade dependem do deploy real.",
       "type": "timeseries",
@@ -395,13 +463,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -410,7 +490,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -438,7 +519,7 @@
       "id": 7,
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 13,
         "w": 12,
         "h": 8
       }
@@ -456,13 +537,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -471,7 +562,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -499,7 +591,7 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 21,
         "w": 12,
         "h": 8
       }
@@ -517,13 +609,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -532,7 +634,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -560,7 +663,7 @@
       "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 21,
         "w": 12,
         "h": 8
       }
@@ -578,13 +681,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -593,7 +706,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -621,7 +735,7 @@
       "id": 10,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 29,
         "w": 12,
         "h": 8
       }
@@ -639,13 +753,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -654,7 +778,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -682,9 +807,24 @@
       "id": 11,
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 29,
         "w": 12,
         "h": 8
+      }
+    },
+    {
+      "id": 27,
+      "type": "text",
+      "title": "Seção | Indicadores complementares",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores complementares**"
       }
     },
     {
@@ -698,17 +838,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -733,7 +891,7 @@
       "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 39,
         "w": 12,
         "h": 8
       }
@@ -749,17 +907,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -784,7 +960,7 @@
       "id": 13,
       "gridPos": {
         "x": 12,
-        "y": 45,
+        "y": 39,
         "w": 12,
         "h": 8
       }
@@ -800,17 +976,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -835,7 +1029,7 @@
       "id": 14,
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 47,
         "w": 12,
         "h": 8
       }
@@ -851,17 +1045,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -886,7 +1098,7 @@
       "id": 15,
       "gridPos": {
         "x": 12,
-        "y": 53,
+        "y": 47,
         "w": 12,
         "h": 8
       }
@@ -902,17 +1114,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -937,7 +1167,7 @@
       "id": 16,
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 55,
         "w": 12,
         "h": 8
       }
@@ -953,17 +1183,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -988,7 +1236,7 @@
       "id": 17,
       "gridPos": {
         "x": 12,
-        "y": 61,
+        "y": 55,
         "w": 12,
         "h": 8
       }
@@ -1004,17 +1252,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1039,7 +1305,7 @@
       "id": 18,
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 63,
         "w": 12,
         "h": 8
       }
@@ -1055,17 +1321,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1090,7 +1374,7 @@
       "id": 19,
       "gridPos": {
         "x": 12,
-        "y": 69,
+        "y": 63,
         "w": 12,
         "h": 8
       }
@@ -1105,7 +1389,7 @@
       "id": 20,
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 71,
         "w": 24,
         "h": 4
       }
@@ -1120,7 +1404,7 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 75,
         "w": 24,
         "h": 9
       }
@@ -1135,7 +1419,7 @@
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 90,
+        "y": 84,
         "w": 24,
         "h": 9
       }
@@ -1150,7 +1434,7 @@
       "id": 23,
       "gridPos": {
         "x": 0,
-        "y": 99,
+        "y": 93,
         "w": 24,
         "h": 9
       }
@@ -1165,10 +1449,11 @@
       "id": 24,
       "gridPos": {
         "x": 0,
-        "y": 108,
+        "y": 102,
         "w": 24,
         "h": 9
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }

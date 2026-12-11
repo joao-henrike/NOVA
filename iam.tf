@@ -264,10 +264,13 @@ resource "aws_iam_role_policy" "ecs_db_bootstrap_execution" {
 
 data "aws_iam_policy_document" "ecs_monitoring_execution_permissions" {
   statement {
-    sid       = "WriteMonitoringLogs"
-    effect    = "Allow"
-    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["${aws_cloudwatch_log_group.monitoring.arn}:*"]
+    sid     = "WriteMonitoringLogs"
+    effect  = "Allow"
+    actions = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = [
+      "${aws_cloudwatch_log_group.monitoring.arn}:*",
+      "${aws_cloudwatch_log_group.finops.arn}:*"
+    ]
   }
 
   statement {

@@ -1,19 +1,20 @@
 {
   "id": null,
   "uid": "nova-30-finops-optimization",
-  "title": "30 | FinOps | Optimization & Forecasting",
+  "title": "30 | Otimização e capacidade",
   "tags": [
     "nova",
     "template",
-    "06-finops"
+    "06-finops",
+    "nova-v2"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
-  "refresh": "5m",
+  "refresh": "15m",
   "time": {
-    "from": "now-6h",
+    "from": "now-30d",
     "to": "now"
   },
   "templating": {
@@ -167,15 +168,27 @@
   "annotations": {
     "list": []
   },
-  "links": [],
-  "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
+  "links": [
+    {
+      "title": "Navegação NOVA",
+      "type": "dashboards",
+      "tags": [
+        "nova"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "description": "NOVA FinOps optimization: recomendações de capacidade usando CloudWatch, mínimos de autoscaling e preços públicos; nenhuma ação automática.",
   "panels": [
     {
       "title": "Estado da integração",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 30**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "**NOVA FINOPS / OPTIMIZATION**  \nSugestões read-only baseadas em utilização observada e preços públicos On-Demand. Economia potencial não significa economia realizada. O worker não altera desiredCount, autoscaling, tarefas ou infraestrutura."
       },
       "id": 1,
       "gridPos": {
@@ -183,6 +196,433 @@
         "y": 0,
         "w": 24,
         "h": 5
+      }
+    },
+    {
+      "id": 47,
+      "type": "text",
+      "title": "Seção | Oportunidades e limites da estimativa",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Oportunidades e limites da estimativa**"
+      }
+    },
+    {
+      "title": "Tarefas com capacidade ociosa candidata",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 idle_tasks"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 36,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "title": "Economia potencial mensal (USD) · estimada",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 estimated_savings_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 37,
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "title": "Monitoring · run-rate mensal (USD) · estimado",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 monitoring_cost_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 40,
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "title": "Idade dos preços públicos consultados (s)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 pricing_age_seconds"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 41,
+      "gridPos": {
+        "x": 18,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "id": 48,
+      "type": "text",
+      "title": "Seção | Histórico e indicadores complementares",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Histórico e indicadores complementares**"
+      }
+    },
+    {
+      "title": "PENDENTE | Economia realizada (baseline/histórico operacional)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Não instrumentado",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 realized_savings_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 38,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "PENDENTE | Custo de shutdown (histórico de operação)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Não instrumentado",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 shutdown_cost_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 39,
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 49,
+      "type": "text",
+      "title": "Seção | Telemetria operacional AWS",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Telemetria operacional AWS**"
       }
     },
     {
@@ -198,13 +638,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -213,7 +665,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -242,7 +695,7 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 25,
         "w": 12,
         "h": 8
       }
@@ -260,13 +713,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -275,7 +740,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -304,7 +770,7 @@
       "id": 3,
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 25,
         "w": 12,
         "h": 8
       }
@@ -322,13 +788,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -337,7 +815,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -366,7 +845,7 @@
       "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 33,
         "w": 12,
         "h": 8
       }
@@ -384,13 +863,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -399,7 +890,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -428,7 +920,7 @@
       "id": 5,
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 33,
         "w": 12,
         "h": 8
       }
@@ -446,13 +938,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -461,7 +965,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -490,7 +995,7 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 41,
         "w": 12,
         "h": 8
       }
@@ -508,13 +1013,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -523,7 +1040,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -552,7 +1070,7 @@
       "id": 7,
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 41,
         "w": 12,
         "h": 8
       }
@@ -570,13 +1088,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -585,7 +1113,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -613,7 +1142,7 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 49,
         "w": 12,
         "h": 8
       }
@@ -631,13 +1160,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -646,7 +1185,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -674,7 +1214,7 @@
       "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 49,
         "w": 12,
         "h": 8
       }
@@ -692,13 +1232,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -707,7 +1257,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -735,7 +1286,7 @@
       "id": 10,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 57,
         "w": 12,
         "h": 8
       }
@@ -753,13 +1304,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -768,7 +1329,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -796,7 +1358,7 @@
       "id": 11,
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 57,
         "w": 12,
         "h": 8
       }
@@ -814,13 +1376,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -829,7 +1401,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -857,7 +1430,7 @@
       "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 65,
         "w": 12,
         "h": 8
       }
@@ -875,13 +1448,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -890,7 +1473,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -918,7 +1502,7 @@
       "id": 13,
       "gridPos": {
         "x": 12,
-        "y": 45,
+        "y": 65,
         "w": 12,
         "h": 8
       }
@@ -936,13 +1520,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -951,7 +1545,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -979,7 +1574,7 @@
       "id": 14,
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 73,
         "w": 12,
         "h": 8
       }
@@ -997,13 +1592,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1012,7 +1617,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1040,7 +1646,7 @@
       "id": 15,
       "gridPos": {
         "x": 12,
-        "y": 53,
+        "y": 73,
         "w": 12,
         "h": 8
       }
@@ -1058,13 +1664,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1073,7 +1691,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1101,7 +1720,7 @@
       "id": 16,
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 81,
         "w": 12,
         "h": 8
       }
@@ -1119,13 +1738,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1134,7 +1763,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1162,7 +1792,7 @@
       "id": 17,
       "gridPos": {
         "x": 12,
-        "y": 61,
+        "y": 81,
         "w": 12,
         "h": 8
       }
@@ -1180,13 +1810,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1195,7 +1835,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1223,7 +1864,7 @@
       "id": 18,
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 89,
         "w": 12,
         "h": 8
       }
@@ -1241,13 +1882,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1256,7 +1907,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1284,7 +1936,7 @@
       "id": 19,
       "gridPos": {
         "x": 12,
-        "y": 69,
+        "y": 89,
         "w": 12,
         "h": 8
       }
@@ -1302,13 +1954,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1317,7 +1979,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1345,7 +2008,7 @@
       "id": 20,
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 97,
         "w": 12,
         "h": 8
       }
@@ -1363,13 +2026,25 @@
           "unit": "percent",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1378,7 +2053,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1406,7 +2082,7 @@
       "id": 21,
       "gridPos": {
         "x": 12,
-        "y": 77,
+        "y": 97,
         "w": 12,
         "h": 8
       }
@@ -1424,13 +2100,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1439,7 +2125,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1467,7 +2154,7 @@
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 105,
         "w": 12,
         "h": 8
       }
@@ -1485,13 +2172,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1500,7 +2197,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1528,7 +2226,7 @@
       "id": 23,
       "gridPos": {
         "x": 12,
-        "y": 85,
+        "y": 105,
         "w": 12,
         "h": 8
       }
@@ -1546,13 +2244,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1561,7 +2269,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1589,7 +2298,7 @@
       "id": 24,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 113,
         "w": 12,
         "h": 8
       }
@@ -1607,13 +2316,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1622,7 +2341,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1650,7 +2370,7 @@
       "id": 25,
       "gridPos": {
         "x": 12,
-        "y": 93,
+        "y": 113,
         "w": 12,
         "h": 8
       }
@@ -1668,13 +2388,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1683,7 +2413,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1711,7 +2442,7 @@
       "id": 26,
       "gridPos": {
         "x": 0,
-        "y": 101,
+        "y": 121,
         "w": 12,
         "h": 8
       }
@@ -1729,13 +2460,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1744,7 +2485,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1772,7 +2514,7 @@
       "id": 27,
       "gridPos": {
         "x": 12,
-        "y": 101,
+        "y": 121,
         "w": 12,
         "h": 8
       }
@@ -1790,13 +2532,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1805,7 +2557,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1833,7 +2586,7 @@
       "id": 28,
       "gridPos": {
         "x": 0,
-        "y": 109,
+        "y": 129,
         "w": 12,
         "h": 8
       }
@@ -1851,13 +2604,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1866,7 +2629,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1894,7 +2658,7 @@
       "id": 29,
       "gridPos": {
         "x": 12,
-        "y": 109,
+        "y": 129,
         "w": 12,
         "h": 8
       }
@@ -1912,13 +2676,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1927,7 +2701,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1955,7 +2730,7 @@
       "id": 30,
       "gridPos": {
         "x": 0,
-        "y": 117,
+        "y": 137,
         "w": 12,
         "h": 8
       }
@@ -1973,13 +2748,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1988,7 +2773,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2016,7 +2802,7 @@
       "id": 31,
       "gridPos": {
         "x": 12,
-        "y": 117,
+        "y": 137,
         "w": 12,
         "h": 8
       }
@@ -2034,13 +2820,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -2049,7 +2845,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2077,7 +2874,7 @@
       "id": 32,
       "gridPos": {
         "x": 0,
-        "y": 125,
+        "y": 145,
         "w": 12,
         "h": 8
       }
@@ -2095,13 +2892,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -2110,7 +2917,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2138,7 +2946,7 @@
       "id": 33,
       "gridPos": {
         "x": 12,
-        "y": 125,
+        "y": 145,
         "w": 12,
         "h": 8
       }
@@ -2156,13 +2964,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -2171,7 +2989,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2199,7 +3018,7 @@
       "id": 34,
       "gridPos": {
         "x": 0,
-        "y": 133,
+        "y": 153,
         "w": 12,
         "h": 8
       }
@@ -2217,13 +3036,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -2232,7 +3061,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2260,313 +3090,7 @@
       "id": 35,
       "gridPos": {
         "x": 12,
-        "y": 133,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | idle tasks",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 idle_tasks. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 idle_tasks"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 36,
-      "gridPos": {
-        "x": 0,
-        "y": 141,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | estimated savings usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 estimated_savings_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 estimated_savings_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 37,
-      "gridPos": {
-        "x": 12,
-        "y": 141,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | realized savings usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 realized_savings_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 realized_savings_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 38,
-      "gridPos": {
-        "x": 0,
-        "y": 149,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | shutdown cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 shutdown_cost_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 shutdown_cost_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 39,
-      "gridPos": {
-        "x": 12,
-        "y": 149,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | monitoring cost usd",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 monitoring_cost_usd. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 monitoring_cost_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 40,
-      "gridPos": {
-        "x": 0,
-        "y": 157,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | pricing age seconds",
-      "description": "Coletor ainda necessário. FinOps collector / billing / pricing; distinguish estimates. Item numérico Zabbix: NOVA-D30 / NOVA 30 pricing_age_seconds. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 pricing_age_seconds"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 41,
-      "gridPos": {
-        "x": 12,
-        "y": 157,
+        "y": 153,
         "w": 12,
         "h": 8
       }
@@ -2581,7 +3105,7 @@
       "id": 42,
       "gridPos": {
         "x": 0,
-        "y": 165,
+        "y": 161,
         "w": 24,
         "h": 4
       }
@@ -2596,7 +3120,7 @@
       "id": 43,
       "gridPos": {
         "x": 0,
-        "y": 169,
+        "y": 165,
         "w": 24,
         "h": 9
       }
@@ -2611,7 +3135,7 @@
       "id": 44,
       "gridPos": {
         "x": 0,
-        "y": 178,
+        "y": 174,
         "w": 24,
         "h": 9
       }
@@ -2626,7 +3150,7 @@
       "id": 45,
       "gridPos": {
         "x": 0,
-        "y": 187,
+        "y": 183,
         "w": 24,
         "h": 9
       }
@@ -2641,10 +3165,11 @@
       "id": 46,
       "gridPos": {
         "x": 0,
-        "y": 196,
+        "y": 192,
         "w": 24,
         "h": 9
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }

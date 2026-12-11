@@ -121,3 +121,145 @@ Run python3 scripts/sns_delivery_review.py --account ACCOUNT --topic ARN --kind 
 
 ## Optional managed SNS topics
 Set enable_managed_notification_topics=true and observability_cost_approved=true only in a separately approved plan. The output nova_notification_topic_arns lists two dedicated KMS-encrypted topics. Review KMS producer permission and topic policy, approve subscribers separately, confirm subscription, then supply the reviewed topic ARN to monitoring_alarm_sns_topic_arn or finops_budget_sns_topic_arn. No recipient or message content in Terraform. Do not enable both optional budget and new topic in one unreviewed plan. The current CD guard deliberately rejects these new resources. AWS references: https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-sns-policy.html and https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html. Real notification tests and costs pending.
+
+## ECS-native FinOps collection and Grafana
+
+The primary AWS runtime is the dedicated \`finops-collector\` sidecar in the
+NOVA monitoring Fargate task. It publishes Cost Explorer and Price List data,
+running Fargate capacity, idle-capacity recommendations, and an optional
+existing AWS Pricing Calculator estimate to the Zabbix trapper. The three
+managed Grafana dashboards (28–30) consume those samples through the current
+authenticated Grafana service. The existing local SQLite/CLI collector remains
+available for ad-hoc CloudShell analysis, reports and CSV export; it is not
+the production continuous collector.
+
+### Runtime configuration
+
+\`finops_collection_interval_seconds\` controls operational sampling
+(300–3600 seconds, default 900). Cost Explorer refresh is independently
+rate-limited to one refresh per hour. Public Price List refresh is daily.
+
+\`finops_calculator_estimate_id\` is an optional lowercase UUID of an existing
+AWS Pricing Calculator workload estimate. The worker performs only
+\`GetWorkloadEstimate\`; it does not call create/update/delete APIs.
+
+\`finops_monthly_budget_usd\` is an optional dashboard reference. It does not
+create an AWS Budget or set an enforcement limit. The existing
+\`finops_enable_budget\` remains false unless a separately approved monthly
+threshold and notification destination are configured.
+
+### Data quality and limitations
+
+The worker queries Cost Explorer for the deployment account, then queries the
+NOVA scope using the user-defined cost-allocation tags
+\`Project=cloudstart\` and \`Environment=dev\`. These tags must be activated in
+AWS Billing before tagged costs are available. Total account billed costs and
+tag-attributed NOVA costs are separate measures; an empty/unavailable tag
+filter is never converted to zero spend.
+
+Fargate vCPU/GiB-hours are sampled from running ECS tasks and task-definition
+CPU/memory allocations. They are operational interval samples, not exact
+billable usage.
+Fargate cost in dashboard 29 is the estimate for the current collection
+interval: sampled vCPU/GiB-hours multiplied by exact public On-Demand rates.
+It is not a monthly total or an invoice value. The worker publishes it only
+when a single CPU architecture and both exact prices are available; mixed
+architectures or ambiguous SKU matches remain blank.
+ Cost Explorer can lag; recent periods may be estimated or
+revised. Public Price List rates are On-Demand and may omit discounts,
+Savings Plans, Reserved Instances, credits, taxes, data processing, storage,
+IOPS, transfer, and other usage-specific dimensions. The monitoring
+run-rate and potential savings are clearly estimates, not realized savings.
+
+Cost Explorer's native daily forecast is preferred for the remaining month,
+with daily 85% prediction bounds added to actual month-to-date spend. Summing
+those daily bounds produces a component-wise envelope, not a joint 85%
+month-level confidence interval. The tagged project uses its own seven-day
+rolling estimate, independent of the account forecast. Anomaly
+counts are read from Cost Anomaly Detection only when an existing monitor ARN
+is configured using `finops_cost_anomaly_monitor_arn`.
+
+The Cost Explorer resource breakdown reports NAT, RDS, ALB, ECR and CloudWatch
+service totals when their tagged usage lines exist. CloudWatch is deliberately
+an aggregate for the service (logs, metrics, alarms and related charges), not
+a Logs-only figure. Unsupported or unambiguous price dimensions remain blank.
+
+
+**IAM boundary:** ECS shares one task role across containers in a task. The
+FinOps statements are an additional inline policy on the existing monitoring
+task role; therefore the worker also inherits the monitoring role's current
+read-only CloudWatch/RDS/EC2, encrypted dashboard-bundle and ECR inventory
+permissions. It has no Secrets Manager read permission and no database
+credentials. A separate ECS task/service would be required for an independent
+IAM principal, but would add a separate Fargate workload and private Zabbix
+networking.
+
+The Pricing Calculator panel appears only when an existing estimate ID is
+configured and readable in the account. No estimate is created by the worker.
+The sidecar reads AWS telemetry and writes only the two encrypted report snapshots with temporary ECS task credentials and cannot
+scale services, change task counts, write budgets, create monitors, or alter
+AWS resources.
+
+### Runtime acceptance
+
+The deployment gate requires a current-task CloudWatch event confirming both ECS usage samples were acknowledged by Zabbix, not merely a pricing-age or billing sample. Health checks report missing recent ECS samples as a warning. AWS billing availability, tag coverage and optional estimate/anomaly configuration are separate checks. Failed ECS inventory reads never reuse previous inventory under a new timestamp. The worker does not log account IDs or cluster names.
+
+The worker additionally mirrors tagged MTD project spend into the executive dashboard, and publishes current ECS task health/startup/rollout observations only when known. FinOps source status is sent to NOVA-Collector; account and tagged-billing availability are evaluated separately on each hourly refresh. No additional AWS API requests or write permissions are introduced.
+
+
+## Private ECS cost report (HTML / spreadsheet / PDF)
+
+The ECS sidecar emits versioned billing and operational aggregates to its
+two fixed private SSE-KMS S3 objects in the existing monitoring assets bucket. Billing includes all returned
+Cost Explorer SERVICE × USAGE_TYPE groups, separate account and tagged NOVA
+scopes, and daily estimated flags. No raw application logs, account identifiers,
+credentials or task ARNs are included. Cost aggregates are sensitive business
+information: restrict log-reader IAM and exported files accordingly.
+
+The worker samples AWS/Logs IncomingBytes and IncomingLogEvents by six known
+ECS log groups, using the last aligned 15-minute window with a five-minute lag.
+No raw log messages are queried. IncomingBytes is not billed bytes; the
+CloudWatch service and usage-type amounts come from Cost Explorer. Public
+Price List rates and capacity estimates are separate from billed totals.
+Missing observations stay null, including sparse logs. The snapshot fails explicitly if it exceeds the 2 MB limit.
+
+Use the AWS-authenticated report exporter (see next section). It does not
+expose an unauthenticated ECS/ALB endpoint. No new bucket is introduced. The shared task role receives only PutObject for two exact object keys and KMS GenerateDataKey scoped to their S3 encryption contexts. No delete, list or broad read permission is added.
+
+
+### Export using AWS CloudShell or an authorized workstation
+
+After deploying the ECS worker, run:
+    python3 finops/ecs_report.py --account YOUR_AWS_ACCOUNT_ID --output ~/nova-finops-report
+
+The destination must not exist. The exporter accepts snapshots no older than 48 hours from
+the existing encrypted snapshots and verifies caller account and encryption. It uses the
+AWS CLI, Python standard library and no external packages. Open report.html
+locally: filter tables, review source freshness and use "Exportar PDF /
+imprimir" to save a PDF via the browser. The bundle also includes a native
+multi-sheet Excel XLSX, separate UTF-8 CSV tables and complete JSON. XLSX
+preserves numeric values; CSV protects formula-like source labels. No export
+contains raw log payloads or secrets. Download via the CloudShell file
+download interface; keep the reports private. Operator needs
+ecs:DescribeServices, ecs:DescribeTaskDefinition, s3:GetObject on the exact snapshot keys and kms:Decrypt scoped to them. No public report server is opened.
+
+Billing totals and operational samples have independent timestamps and are
+not combined. The existing authenticated Grafana dashboards remain the live
+interface; the HTML report is an offline snapshot, not an independently
+hosted authenticated web service. Further breakdown by resource ID requires
+CUR/Data Exports or separately reviewed resource-level billing telemetry.
+
+Billing also requests UsageQuantity alongside UnblendedCost, grouping by SERVICE and USAGE_TYPE in the same Cost Explorer calls. A quantity and effective USD/unit are shown only when all rows have a consistent known unit; no heterogeneous quantities are summed. Public Standard ingestion first-tier reference is resolved from a unique AWS Price List SKU; illustrative per-log-group ingestion is bytes / 1e9 times that reference, not the actual bill or contracted rate. Tiering, free allowances, log class, compression/billing units and storage/query charges can differ. No figure is added to billed totals. AWS references: https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html and https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_billing.html.
+
+## Post-deploy complete audit (CloudShell)
+
+Run from a trusted checkout after deployment, with the account configuration already generated:
+
+    python3 scripts/nova-validar-tudo.py --account YOUR_AWS_ACCOUNT_ID --repo "$PWD"
+
+The audit verifies AWS account scope, remote state metadata, ECS, ALB, RDS, monitoring, current-task FinOps events, private temporary exports, SNS wiring, and offline repository contracts. It does not apply Terraform, change AWS resources, or transmit passwords. It writes a private nova-validacao-*.txt report in the operator's home directory; raw API responses and financial amounts are excluded. Exit 0 means no failed or skipped checks, 1 means failure, 2 means warnings or skipped checks. Use --skip-terraform to omit static provider validation. Authenticated Grafana/Zabbix UI, PDF rendering, and actual SNS delivery remain manual acceptance checks. AWS API calls can incur normal usage charges.
+
+Financial aggregates are never emitted to CloudWatch Logs; only status and counters remain. The existing private monitoring assets bucket is versioned; prior object versions expire after 30 days under its existing lifecycle. It is not a financial archive: intentional environment teardown can delete snapshots. The operator must preserve approved exports separately. No new AWS resources or broader guard exceptions are required for this change.
+
+## CloudWatch coverage diagnostics
+Each collector cycle now emits a separate coverage-detail event with missing/stale contract keys, namespace, metric name, statistic and period. It contains no dimension values, sample values or resource identifiers. The read-only audit prints these identities only when the detail timestamp matches the coverage summary. Missing does not imply a failure or zero: sparse event metrics, delay and unsupported dimensions must be distinguished with live evidence. The healthcheck uses current-task bootstrap evidence and a recent acknowledged collector cycle rather than inspecting a single historical log page.

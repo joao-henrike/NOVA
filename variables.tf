@@ -755,6 +755,39 @@ variable "finops_budget_sns_topic_arn" {
   default     = ""
 }
 
+variable "finops_calculator_estimate_id" {
+  description = "Optional existing AWS Pricing Calculator workload estimate UUID. The ECS collector only reads it."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.finops_calculator_estimate_id == "" || can(regex("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$", var.finops_calculator_estimate_id))
+    error_message = "finops_calculator_estimate_id must be empty or an existing lowercase UUID."
+  }
+}
+
+variable "finops_cost_anomaly_monitor_arn" {
+  description = "Optional existing AWS Cost Anomaly Detection monitor ARN. The ECS collector only reads anomalies; it never creates monitors."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.finops_cost_anomaly_monitor_arn == "" || can(regex("^arn:aws:ce::[0-9]{12}:anomalymonitor/.+$", var.finops_cost_anomaly_monitor_arn))
+    error_message = "finops_cost_anomaly_monitor_arn must be empty or an existing Cost Anomaly Detection monitor ARN."
+  }
+}
+
+variable "finops_collection_interval_seconds" {
+  description = "FinOps ECS operational sampling interval. Billing refresh remains hourly."
+  type        = number
+  default     = 900
+
+  validation {
+    condition     = var.finops_collection_interval_seconds >= 300 && var.finops_collection_interval_seconds <= 3600 && floor(var.finops_collection_interval_seconds) == var.finops_collection_interval_seconds
+    error_message = "FinOps collection interval must be a whole number between 300 and 3600 seconds."
+  }
+}
+
 variable "monitoring_readonly_candidate" {
   description = "Opt in only in an isolated sandbox after reviewing wrapper image digests and Fargate mount compatibility. Existing monitoring stays unchanged by default."
   type        = bool

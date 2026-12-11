@@ -6,7 +6,7 @@
       "path": "dashboards/01-infrastructure/01-global-overview.json",
       "category": "01-infrastructure",
       "requirements": 21,
-      "panels": 60,
+      "panels": 67,
       "cloudwatch": 47,
       "zabbixExisting": 2,
       "zabbixPending": 4
@@ -16,7 +16,7 @@
       "path": "dashboards/01-infrastructure/02-ecs-cluster.json",
       "category": "01-infrastructure",
       "requirements": 16,
-      "panels": 43,
+      "panels": 47,
       "cloudwatch": 33,
       "zabbixExisting": 0,
       "zabbixPending": 4
@@ -26,7 +26,7 @@
       "path": "dashboards/01-infrastructure/03-ecs-services.json",
       "category": "01-infrastructure",
       "requirements": 16,
-      "panels": 43,
+      "panels": 47,
       "cloudwatch": 33,
       "zabbixExisting": 0,
       "zabbixPending": 4
@@ -36,7 +36,7 @@
       "path": "dashboards/01-infrastructure/04-fargate-containers.json",
       "category": "01-infrastructure",
       "requirements": 14,
-      "panels": 44,
+      "panels": 49,
       "cloudwatch": 34,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -46,7 +46,7 @@
       "path": "dashboards/01-infrastructure/05-auto-scaling.json",
       "category": "01-infrastructure",
       "requirements": 15,
-      "panels": 19,
+      "panels": 22,
       "cloudwatch": 10,
       "zabbixExisting": 0,
       "zabbixPending": 4
@@ -56,7 +56,7 @@
       "path": "dashboards/01-infrastructure/06-alb.json",
       "category": "01-infrastructure",
       "requirements": 20,
-      "panels": 43,
+      "panels": 50,
       "cloudwatch": 34,
       "zabbixExisting": 0,
       "zabbixPending": 3
@@ -66,7 +66,7 @@
       "path": "dashboards/01-infrastructure/07-target-groups.json",
       "category": "01-infrastructure",
       "requirements": 15,
-      "panels": 23,
+      "panels": 29,
       "cloudwatch": 15,
       "zabbixExisting": 0,
       "zabbixPending": 3
@@ -76,7 +76,7 @@
       "path": "dashboards/01-infrastructure/08-vpc-network.json",
       "category": "01-infrastructure",
       "requirements": 20,
-      "panels": 19,
+      "panels": 23,
       "cloudwatch": 8,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -86,7 +86,7 @@
       "path": "dashboards/01-infrastructure/09-nat-gateways.json",
       "category": "01-infrastructure",
       "requirements": 17,
-      "panels": 41,
+      "panels": 47,
       "cloudwatch": 32,
       "zabbixExisting": 0,
       "zabbixPending": 3
@@ -96,7 +96,7 @@
       "path": "dashboards/02-applications/10-frontend-nginx.json",
       "category": "02-applications",
       "requirements": 16,
-      "panels": 22,
+      "panels": 29,
       "cloudwatch": 9,
       "zabbixExisting": 0,
       "zabbixPending": 7
@@ -106,7 +106,7 @@
       "path": "dashboards/02-applications/11-backend-fastapi.json",
       "category": "02-applications",
       "requirements": 15,
-      "panels": 21,
+      "panels": 28,
       "cloudwatch": 9,
       "zabbixExisting": 0,
       "zabbixPending": 7
@@ -116,7 +116,7 @@
       "path": "dashboards/02-applications/12-api-endpoints.json",
       "category": "02-applications",
       "requirements": 26,
-      "panels": 12,
+      "panels": 14,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 4
@@ -126,7 +126,7 @@
       "path": "dashboards/02-applications/13-rds-application.json",
       "category": "02-applications",
       "requirements": 17,
-      "panels": 28,
+      "panels": 34,
       "cloudwatch": 19,
       "zabbixExisting": 0,
       "zabbixPending": 3
@@ -136,7 +136,7 @@
       "path": "dashboards/02-applications/14-rds-monitoring.json",
       "category": "02-applications",
       "requirements": 19,
-      "panels": 28,
+      "panels": 34,
       "cloudwatch": 19,
       "zabbixExisting": 0,
       "zabbixPending": 3
@@ -146,7 +146,7 @@
       "path": "dashboards/02-applications/15-postgresql.json",
       "category": "02-applications",
       "requirements": 19,
-      "panels": 24,
+      "panels": 27,
       "cloudwatch": 10,
       "zabbixExisting": 0,
       "zabbixPending": 8
@@ -156,7 +156,7 @@
       "path": "dashboards/02-applications/16-business-intelligence.json",
       "category": "02-applications",
       "requirements": 13,
-      "panels": 12,
+      "panels": 14,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 7
@@ -166,7 +166,7 @@
       "path": "dashboards/03-sre/17-zabbix.json",
       "category": "03-sre",
       "requirements": 20,
-      "panels": 23,
+      "panels": 30,
       "cloudwatch": 9,
       "zabbixExisting": 2,
       "zabbixPending": 6
@@ -176,7 +176,7 @@
       "path": "dashboards/03-sre/18-grafana.json",
       "category": "03-sre",
       "requirements": 17,
-      "panels": 16,
+      "panels": 20,
       "cloudwatch": 4,
       "zabbixExisting": 2,
       "zabbixPending": 4
@@ -186,7 +186,7 @@
       "path": "dashboards/03-sre/19-availability-slo.json",
       "category": "03-sre",
       "requirements": 17,
-      "panels": 21,
+      "panels": 25,
       "cloudwatch": 7,
       "zabbixExisting": 2,
       "zabbixPending": 6
@@ -196,7 +196,7 @@
       "path": "dashboards/03-sre/20-disaster-recovery.json",
       "category": "03-sre",
       "requirements": 15,
-      "panels": 34,
+      "panels": 41,
       "cloudwatch": 24,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -206,7 +206,7 @@
       "path": "dashboards/03-sre/21-backup-restore.json",
       "category": "03-sre",
       "requirements": 15,
-      "panels": 10,
+      "panels": 12,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -216,7 +216,7 @@
       "path": "dashboards/04-security/22-soc.json",
       "category": "04-security",
       "requirements": 17,
-      "panels": 10,
+      "panels": 12,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 4
@@ -226,7 +226,7 @@
       "path": "dashboards/04-security/23-authentication.json",
       "category": "04-security",
       "requirements": 15,
-      "panels": 12,
+      "panels": 14,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 7
@@ -236,7 +236,7 @@
       "path": "dashboards/04-security/24-vulnerability-compliance.json",
       "category": "04-security",
       "requirements": 18,
-      "panels": 11,
+      "panels": 13,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -246,7 +246,7 @@
       "path": "dashboards/05-devops/25-github-actions.json",
       "category": "05-devops",
       "requirements": 18,
-      "panels": 12,
+      "panels": 14,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 6
@@ -256,7 +256,7 @@
       "path": "dashboards/05-devops/26-ecr.json",
       "category": "05-devops",
       "requirements": 12,
-      "panels": 10,
+      "panels": 12,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -266,7 +266,7 @@
       "path": "dashboards/05-devops/27-terraform-governance.json",
       "category": "05-devops",
       "requirements": 18,
-      "panels": 16,
+      "panels": 20,
       "cloudwatch": 4,
       "zabbixExisting": 0,
       "zabbixPending": 6
@@ -276,38 +276,38 @@
       "path": "dashboards/06-finops/28-finops-global.json",
       "category": "06-finops",
       "requirements": 13,
-      "panels": 10,
+      "panels": 17,
       "cloudwatch": 0,
       "zabbixExisting": 0,
-      "zabbixPending": 5
+      "zabbixPending": 0
     },
     {
       "uid": "nova-29-finops-resources",
       "path": "dashboards/06-finops/29-finops-resources.json",
       "category": "06-finops",
       "requirements": 14,
-      "panels": 76,
+      "panels": 80,
       "cloudwatch": 64,
       "zabbixExisting": 0,
-      "zabbixPending": 7
+      "zabbixPending": 0
     },
     {
       "uid": "nova-30-finops-optimization",
       "path": "dashboards/06-finops/30-finops-optimization.json",
       "category": "06-finops",
       "requirements": 18,
-      "panels": 46,
+      "panels": 49,
       "cloudwatch": 34,
       "zabbixExisting": 0,
-      "zabbixPending": 6
+      "zabbixPending": 2
     }
   ],
   "totals": {
     "dashboards": 30,
     "requirements": 506,
-    "panels": 789,
+    "panels": 920,
     "cloudwatch": 458,
     "zabbixExisting": 8,
-    "zabbixPending": 151
+    "zabbixPending": 135
   }
 }

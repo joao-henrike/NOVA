@@ -51,3 +51,18 @@ Run `python3 monitoring/grafana/validate.py` from the repository root. Structura
 ## AWS live Zabbix copy
 
 The original JSON templates remain importable. AWS now provisions separate Zabbix-backed copies in **NOVA | Zabbix Live** using `monitoring/collector.py`. See [continuous collection](../README.md#continuous-zabbix-collection-aws) for actual supported producers, permissions, cost and acceptance. The original contract remains the desired catalog; only keys in `IMPLEMENTED` have producers.
+
+
+FinOps live dashboards 28–30 now receive a dedicated ECS sidecar feed:
+Cost Explorer actuals and native forecast bounds, optional existing Calculator
+estimates and Cost Anomaly Detection monitors, Fargate capacity samples,
+public Price List rates, and read-only idle-capacity recommendations. The
+sidecar uses the monitoring task role, does not mutate billing resources or
+scale ECS, and never presents missing data as zero. See
+`monitoring/README.md#nova-finops-ecs-sidecar` and
+`finops/README.md#ecs-native-finops-collection-and-grafana` for configuration
+and data semantics.
+
+## NOVA visual system v2
+
+All 30 templates retain their UIDs, datasource queries and requirements. Executive KPI cards show the last sample in the selected time range, with trend sparklines; operational sections group related time series. All pages include cross-dashboard navigation, consistent units, explicit missing values and a longer FinOps window. The managed Zabbix Live versions now preserve the template layout and panel types, including the FinOps scope notes. The executive and Zabbix live dashboards additionally expose actual collector quality counters. Original requirement text remains in the original templates; live operational pages omit that documentation except FinOps. Pending producers are not fabricated. Validate import and queries in the actual Grafana deployment before acceptance.

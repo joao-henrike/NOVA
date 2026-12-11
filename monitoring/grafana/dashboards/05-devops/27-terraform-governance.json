@@ -1,19 +1,20 @@
 {
   "id": null,
   "uid": "nova-27-terraform-governance",
-  "title": "27 | DevOps | Terraform & Cloud Governance",
+  "title": "27 | Terraform e governança",
   "tags": [
     "nova",
     "template",
-    "05-devops"
+    "05-devops",
+    "nova-v2"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "5m",
   "time": {
-    "from": "now-6h",
+    "from": "now-24h",
     "to": "now"
   },
   "templating": {
@@ -59,28 +60,55 @@
   "annotations": {
     "list": []
   },
-  "links": [],
+  "links": [
+    {
+      "title": "Navegação NOVA",
+      "type": "dashboards",
+      "tags": [
+        "nova"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
   "panels": [
     {
-      "title": "Estado da integração",
+      "title": "NOVA | Contexto e leitura",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 27**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "## Terraform e governança\nÚltima amostra no intervalo selecionado. Ausência de dados não equivale a zero. Indicadores não instrumentados permanecem identificados; consulte o catálogo para os requisitos completos."
       },
       "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 5
+        "h": 4
+      }
+    },
+    {
+      "id": 17,
+      "type": "text",
+      "title": "Seção | Indicadores prioritários",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores prioritários**"
       }
     },
     {
       "title": "db-bootstrap — IncomingBytes",
       "description": "CloudWatch AWS/Logs / IncomingBytes; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -89,24 +117,27 @@
         "defaults": {
           "unit": "bytes",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -133,15 +164,15 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "db-bootstrap — IncomingLogEvents",
       "description": "CloudWatch AWS/Logs / IncomingLogEvents; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -150,24 +181,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -193,10 +227,147 @@
       ],
       "id": 3,
       "gridPos": {
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "PENDENTE | state age seconds",
+      "description": "Coletor ainda necessário. GitHub / AWS APIs / Terraform reports. Item numérico Zabbix: NOVA-D27 / NOVA 27 state_age_seconds. Não preencher com valores simulados.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Não instrumentado",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D27"
+          },
+          "item": {
+            "filter": "NOVA 27 state_age_seconds"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 6,
+      "gridPos": {
         "x": 12,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "PENDENTE | drift count",
+      "description": "Coletor ainda necessário. GitHub / AWS APIs / Terraform reports. Item numérico Zabbix: NOVA-D27 / NOVA 27 drift_count. Não preencher com valores simulados.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Não instrumentado",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D27"
+          },
+          "item": {
+            "filter": "NOVA 27 drift_count"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 18,
+      "type": "text",
+      "title": "Seção | Demanda e tráfego",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Demanda e tráfego**"
       }
     },
     {
@@ -212,13 +383,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -227,7 +408,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -261,6 +443,21 @@
       }
     },
     {
+      "id": 19,
+      "type": "text",
+      "title": "Seção | Estado e inventário",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Estado e inventário**"
+      }
+    },
+    {
       "title": "db-migration — IncomingLogEvents",
       "description": "CloudWatch AWS/Logs / IncomingLogEvents; dimensão e disponibilidade dependem do deploy real.",
       "type": "timeseries",
@@ -273,13 +470,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -288,7 +495,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -315,112 +523,25 @@
       ],
       "id": 5,
       "gridPos": {
-        "x": 12,
-        "y": 13,
+        "x": 0,
+        "y": 23,
         "w": 12,
         "h": 8
       }
     },
     {
-      "title": "PENDENTE | state age seconds",
-      "description": "Coletor ainda necessário. GitHub / AWS APIs / Terraform reports. Item numérico Zabbix: NOVA-D27 / NOVA 27 state_age_seconds. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D27"
-          },
-          "item": {
-            "filter": "NOVA 27 state_age_seconds"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 6,
+      "id": 20,
+      "type": "text",
+      "title": "Seção | Indicadores complementares",
       "gridPos": {
         "x": 0,
-        "y": 21,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | drift count",
-      "description": "Coletor ainda necessário. GitHub / AWS APIs / Terraform reports. Item numérico Zabbix: NOVA-D27 / NOVA 27 drift_count. Não preencher com valores simulados.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Coleta pendente",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
+        "y": 31,
+        "w": 24,
+        "h": 2
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D27"
-          },
-          "item": {
-            "filter": "NOVA 27 drift_count"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 7,
-      "gridPos": {
-        "x": 12,
-        "y": 21,
-        "w": 12,
-        "h": 8
+        "mode": "markdown",
+        "content": "**Indicadores complementares**"
       }
     },
     {
@@ -434,17 +555,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -469,7 +608,7 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 33,
         "w": 12,
         "h": 8
       }
@@ -485,17 +624,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -520,7 +677,7 @@
       "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 33,
         "w": 12,
         "h": 8
       }
@@ -536,17 +693,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -571,7 +746,7 @@
       "id": 10,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 41,
         "w": 12,
         "h": 8
       }
@@ -587,17 +762,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -622,7 +815,7 @@
       "id": 11,
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 41,
         "w": 12,
         "h": 8
       }
@@ -637,7 +830,7 @@
       "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 49,
         "w": 24,
         "h": 4
       }
@@ -652,7 +845,7 @@
       "id": 13,
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 53,
         "w": 24,
         "h": 9
       }
@@ -667,7 +860,7 @@
       "id": 14,
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 62,
         "w": 24,
         "h": 9
       }
@@ -682,7 +875,7 @@
       "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 67,
+        "y": 71,
         "w": 24,
         "h": 9
       }
@@ -697,10 +890,11 @@
       "id": 16,
       "gridPos": {
         "x": 0,
-        "y": 76,
+        "y": 80,
         "w": 24,
         "h": 9
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }

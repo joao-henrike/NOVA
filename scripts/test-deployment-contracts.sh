@@ -17,6 +17,10 @@ make_plan aws_vpc_security_group_egress_rule.frontend_ecr_https '["delete"]'; fa
 make_plan aws_vpc_security_group_egress_rule.frontend_unrestricted '["create"]'; fail "unreviewed frontend outbound rule"
 
 make_plan aws_ecs_task_definition.monitoring '["create","delete"]'; pass "monitoring revision"
+make_plan aws_iam_role_policy.ecs_finops_readonly '["create"]'; pass "FinOps read-only task role policy"
+make_plan aws_iam_role_policy.ecs_finops_readonly '["delete"]'; fail "FinOps permission policy deletion"
+make_plan aws_cloudwatch_log_group.finops '["create"]'; pass "FinOps collector log group"
+make_plan aws_cloudwatch_log_group.finops '["delete"]'; fail "FinOps collector log group deletion"
 make_plan aws_ecs_service.backend '["update"]'; pass "service update"
 make_plan aws_ecs_service.backend '["delete"]'; fail "service deletion"
 # New incident resources require complete exact attributes, never address alone.
@@ -43,7 +47,6 @@ make_plan aws_s3_bucket.monitoring_assets '["create"]'; pass "monitoring asset b
 make_plan aws_s3_bucket.monitoring_assets '["delete"]'; fail "monitoring bucket deletion"
 make_plan aws_kms_key.monitoring_task_events '["create"]'; pass "monitoring KMS"
 make_plan aws_kms_key.monitoring_task_events '["delete"]'; fail "monitoring KMS deletion"
-
 # Frontend SNS delivery: create-only resources and one exact KMS statement.
 for resource in aws_sns_topic.frontend_alerts aws_sns_topic_policy.frontend_alerts 'aws_cloudwatch_metric_alarm.frontend_no_healthy_targets[0]'; do
   make_plan "$resource" '["create"]'; pass "frontend alert create"

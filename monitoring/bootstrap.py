@@ -437,7 +437,32 @@ def dashboards(cluster, app_db, monitoring_db, region, cloudwatch):
             base["panels"].append(cloudwatch_panel(
                 n, name, namespace, metric, dimensions, (n - 3) // 2 * 8 + 8, region, unit
             ))
-    return [base, frontend_availability_dashboard()]
+    # Keep stable panel IDs and data queries; upgrade the two core dashboards.
+    availability = frontend_availability_dashboard()
+    for dashboard in (base, availability):
+        dashboard["tags"].append("nova-v2")
+        dashboard["graphTooltip"] = 1
+        dashboard["links"] = [{"title": "Navegação NOVA", "type": "dashboards",
+                               "tags": ["nova"], "asDropdown": True, "keepTime": True}]
+        for panel in dashboard["panels"]:
+            if panel["type"] == "text":
+                continue
+            defaults = panel["fieldConfig"]["defaults"]
+            defaults.setdefault("noValue", "Sem dados")
+            if panel["type"] == "timeseries":
+                defaults["custom"] = {"drawStyle": "line", "lineWidth": 2,
+                                      "fillOpacity": 10, "showPoints": "never", "spanNulls": False}
+                panel["options"] = {"legend": {"showLegend": True, "displayMode": "table",
+                                               "placement": "bottom", "calcs": ["lastNotNull", "max"]},
+                                    "tooltip": {"mode": "multi", "sort": "desc"}}
+    first = base["panels"][0]
+    first["type"] = "stat"
+    first["fieldConfig"]["defaults"].pop("custom", None)
+    first["fieldConfig"]["defaults"]["mappings"] = [{"type": "value", "options": {
+        "0": {"text": "OK", "color": "green"}}}]
+    first["options"] = {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                        "colorMode": "value", "graphMode": "area", "textMode": "value"}
+    return [base, availability]
 
 
 class Grafana:

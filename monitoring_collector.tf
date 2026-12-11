@@ -11,11 +11,16 @@ locals {
       title = d.title
       panels = [
         for p in d.panels : {
-          title  = p.title
-          unit   = try(p.fieldConfig.defaults.unit, "short")
-          source = try(p.datasource.uid, "")
-          target = p.targets[0]
-        } if contains(["nova-cloudwatch", "nova-zabbix"], try(p.datasource.uid, ""))
+          title       = p.title
+          unit        = try(p.fieldConfig.defaults.unit, "short")
+          source      = try(p.datasource.uid, "")
+          type        = p.type
+          gridPos     = p.gridPos
+          fieldConfig = try(p.fieldConfig, {})
+          options     = try(p.options, {})
+          target      = try(p.targets[0], null)
+        } if contains(["nova-cloudwatch", "nova-zabbix"], try(p.datasource.uid, "")) ||
+        (try(p.type, "") == "text" && (contains(["nova-28-finops-global", "nova-29-finops-resources", "nova-30-finops-optimization"], d.uid) || startswith(p.title, "Seção | ") || p.title == "NOVA | Contexto e leitura"))
       ]
     }
   ]

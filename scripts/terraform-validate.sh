@@ -48,7 +48,7 @@ actual = {
 }
 if len(paths) != 30 or len(expected) != 30 or actual != expected:
     raise SystemExit("Missing, duplicate, or unexpected monitoring dashboard asset")
-assets = [Path("monitoring/bootstrap.py"), Path("monitoring/collector.py"), Path("monitoring/tls_materialize.py"), Path("monitoring/split-db-init.sh"), Path("monitoring/grafana/manifest.json"), *paths]
+assets = [Path("monitoring/bootstrap.py"), Path("monitoring/collector.py"), Path("monitoring/tls_materialize.py"), Path("monitoring/split-db-init.sh"), Path("monitoring/grafana/manifest.json"), Path("finops/cluster_worker.py"), *paths]
 for relative in assets:
     source = root / relative
     if relative.is_absolute() or ".." in relative.parts or not source.is_file():
@@ -58,7 +58,7 @@ for relative in assets:
     target = dest / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
-print(f"Staged {len(assets)} monitoring source assets (30 dashboards)")
+print(f"Staged {len(assets)} Terraform source assets (30 dashboards + FinOps worker)")
 PY
 
 cat > "$TF_CLI_CONFIG" <<EOF

@@ -57,3 +57,16 @@ resource "aws_cloudwatch_log_group" "monitoring" {
     Component = "monitoring"
   })
 }
+
+resource "aws_cloudwatch_log_group" "finops" {
+  #checkov:skip=CKV_AWS_158:CloudWatch Logs uses AWS-owned encryption by default; a customer-managed key is not required for these non-sensitive status/counter events in the development environment.
+  #checkov:skip=CKV_AWS_338:Retention deliberately follows local.log_retention_days (7 days dev, 30 days prod) to cap operating cost; longer retention requires a separate budget and compliance review.
+  # FinOps events are status/counters only; billing payloads and credentials are never logged.
+  name              = "/ecs/${local.name}/finops"
+  retention_in_days = local.log_retention_days
+
+  tags = merge(local.global_tags, {
+    Name      = "/ecs/${local.name}/finops"
+    Component = "finops"
+  })
+}

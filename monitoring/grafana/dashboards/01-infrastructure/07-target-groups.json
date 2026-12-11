@@ -1,15 +1,16 @@
 {
   "id": null,
   "uid": "nova-07-target-groups",
-  "title": "07 | AWS | Target Groups",
+  "title": "07 | Target groups",
   "tags": [
     "nova",
     "template",
-    "01-infrastructure"
+    "01-infrastructure",
+    "nova-v2"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "5m",
   "time": {
@@ -83,28 +84,55 @@
   "annotations": {
     "list": []
   },
-  "links": [],
+  "links": [
+    {
+      "title": "Navegação NOVA",
+      "type": "dashboards",
+      "tags": [
+        "nova"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
   "panels": [
     {
-      "title": "Estado da integração",
+      "title": "NOVA | Contexto e leitura",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 07**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "## Target groups\nÚltima amostra no intervalo selecionado. Ausência de dados não equivale a zero. Indicadores não instrumentados permanecem identificados; consulte o catálogo para os requisitos completos."
       },
       "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 5
+        "h": 4
+      }
+    },
+    {
+      "id": 24,
+      "type": "text",
+      "title": "Seção | Indicadores prioritários",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores prioritários**"
       }
     },
     {
       "title": "frontend — HealthyHostCount",
       "description": "CloudWatch AWS/ApplicationELB / HealthyHostCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -113,24 +141,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -158,15 +189,15 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "frontend — UnHealthyHostCount",
       "description": "CloudWatch AWS/ApplicationELB / UnHealthyHostCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -175,24 +206,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -219,16 +253,16 @@
       ],
       "id": 3,
       "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "frontend — RequestCountPerTarget",
       "description": "CloudWatch AWS/ApplicationELB / RequestCountPerTarget; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -237,24 +271,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -281,16 +318,16 @@
       ],
       "id": 4,
       "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 12,
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "frontend — TargetResponseTime",
       "description": "CloudWatch AWS/ApplicationELB / TargetResponseTime; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -299,24 +336,27 @@
         "defaults": {
           "unit": "s",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B877D9"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -343,10 +383,25 @@
       ],
       "id": 5,
       "gridPos": {
-        "x": 12,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 25,
+      "type": "text",
+      "title": "Seção | Erros, riscos e saúde",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Erros, riscos e saúde**"
       }
     },
     {
@@ -362,13 +417,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -377,7 +442,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -406,69 +472,7 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 21,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "backend — HealthyHostCount",
-      "description": "CloudWatch AWS/ApplicationELB / HealthyHostCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/ApplicationELB",
-          "metricName": "HealthyHostCount",
-          "dimensions": {
-            "LoadBalancer": "$alb",
-            "TargetGroup": "$tg_backend"
-          },
-          "region": "$region",
-          "statistic": "Minimum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 7,
-      "gridPos": {
-        "x": 12,
-        "y": 21,
+        "y": 13,
         "w": 12,
         "h": 8
       }
@@ -486,13 +490,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -501,7 +515,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -529,132 +544,8 @@
       ],
       "id": 8,
       "gridPos": {
-        "x": 0,
-        "y": 29,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "backend — RequestCountPerTarget",
-      "description": "CloudWatch AWS/ApplicationELB / RequestCountPerTarget; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/ApplicationELB",
-          "metricName": "RequestCountPerTarget",
-          "dimensions": {
-            "LoadBalancer": "$alb",
-            "TargetGroup": "$tg_backend"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 9,
-      "gridPos": {
         "x": 12,
-        "y": 29,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "backend — TargetResponseTime",
-      "description": "CloudWatch AWS/ApplicationELB / TargetResponseTime; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/ApplicationELB",
-          "metricName": "TargetResponseTime",
-          "dimensions": {
-            "LoadBalancer": "$alb",
-            "TargetGroup": "$tg_backend"
-          },
-          "region": "$region",
-          "statistic": "p95",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 10,
-      "gridPos": {
-        "x": 0,
-        "y": 37,
+        "y": 13,
         "w": 12,
         "h": 8
       }
@@ -672,13 +563,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -687,7 +588,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -715,70 +617,8 @@
       ],
       "id": 11,
       "gridPos": {
-        "x": 12,
-        "y": 37,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "grafana — HealthyHostCount",
-      "description": "CloudWatch AWS/ApplicationELB / HealthyHostCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/ApplicationELB",
-          "metricName": "HealthyHostCount",
-          "dimensions": {
-            "LoadBalancer": "$alb",
-            "TargetGroup": "$tg_grafana"
-          },
-          "region": "$region",
-          "statistic": "Minimum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 12,
-      "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 21,
         "w": 12,
         "h": 8
       }
@@ -796,13 +636,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -811,7 +661,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -840,131 +691,7 @@
       "id": 13,
       "gridPos": {
         "x": 12,
-        "y": 45,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "grafana — RequestCountPerTarget",
-      "description": "CloudWatch AWS/ApplicationELB / RequestCountPerTarget; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/ApplicationELB",
-          "metricName": "RequestCountPerTarget",
-          "dimensions": {
-            "LoadBalancer": "$alb",
-            "TargetGroup": "$tg_grafana"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 14,
-      "gridPos": {
-        "x": 0,
-        "y": 53,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "grafana — TargetResponseTime",
-      "description": "CloudWatch AWS/ApplicationELB / TargetResponseTime; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/ApplicationELB",
-          "metricName": "TargetResponseTime",
-          "dimensions": {
-            "LoadBalancer": "$alb",
-            "TargetGroup": "$tg_grafana"
-          },
-          "region": "$region",
-          "statistic": "p95",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 15,
-      "gridPos": {
-        "x": 12,
-        "y": 53,
+        "y": 21,
         "w": 12,
         "h": 8
       }
@@ -982,13 +709,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -997,7 +734,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1026,9 +764,507 @@
       "id": 16,
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 29,
         "w": 12,
         "h": 8
+      }
+    },
+    {
+      "id": 26,
+      "type": "text",
+      "title": "Seção | Latência e desempenho",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Latência e desempenho**"
+      }
+    },
+    {
+      "title": "backend — TargetResponseTime",
+      "description": "CloudWatch AWS/ApplicationELB / TargetResponseTime; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B877D9"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "TargetResponseTime",
+          "dimensions": {
+            "LoadBalancer": "$alb",
+            "TargetGroup": "$tg_backend"
+          },
+          "region": "$region",
+          "statistic": "p95",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "grafana — TargetResponseTime",
+      "description": "CloudWatch AWS/ApplicationELB / TargetResponseTime; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B877D9"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "TargetResponseTime",
+          "dimensions": {
+            "LoadBalancer": "$alb",
+            "TargetGroup": "$tg_grafana"
+          },
+          "region": "$region",
+          "statistic": "p95",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 15,
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 27,
+      "type": "text",
+      "title": "Seção | Demanda e tráfego",
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Demanda e tráfego**"
+      }
+    },
+    {
+      "title": "backend — RequestCountPerTarget",
+      "description": "CloudWatch AWS/ApplicationELB / RequestCountPerTarget; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "RequestCountPerTarget",
+          "dimensions": {
+            "LoadBalancer": "$alb",
+            "TargetGroup": "$tg_backend"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "grafana — RequestCountPerTarget",
+      "description": "CloudWatch AWS/ApplicationELB / RequestCountPerTarget; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "RequestCountPerTarget",
+          "dimensions": {
+            "LoadBalancer": "$alb",
+            "TargetGroup": "$tg_grafana"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 14,
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 28,
+      "type": "text",
+      "title": "Seção | Estado e inventário",
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Estado e inventário**"
+      }
+    },
+    {
+      "title": "backend — HealthyHostCount",
+      "description": "CloudWatch AWS/ApplicationELB / HealthyHostCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "HealthyHostCount",
+          "dimensions": {
+            "LoadBalancer": "$alb",
+            "TargetGroup": "$tg_backend"
+          },
+          "region": "$region",
+          "statistic": "Minimum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "grafana — HealthyHostCount",
+      "description": "CloudWatch AWS/ApplicationELB / HealthyHostCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "HealthyHostCount",
+          "dimensions": {
+            "LoadBalancer": "$alb",
+            "TargetGroup": "$tg_grafana"
+          },
+          "region": "$region",
+          "statistic": "Minimum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 12,
+      "gridPos": {
+        "x": 12,
+        "y": 59,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 29,
+      "type": "text",
+      "title": "Seção | Indicadores complementares",
+      "gridPos": {
+        "x": 0,
+        "y": 67,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores complementares**"
       }
     },
     {
@@ -1042,17 +1278,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1076,8 +1330,8 @@
       ],
       "id": 17,
       "gridPos": {
-        "x": 12,
-        "y": 61,
+        "x": 0,
+        "y": 69,
         "w": 12,
         "h": 8
       }
@@ -1093,17 +1347,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1127,7 +1399,7 @@
       ],
       "id": 18,
       "gridPos": {
-        "x": 0,
+        "x": 12,
         "y": 69,
         "w": 12,
         "h": 8
@@ -1144,17 +1416,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1178,8 +1468,8 @@
       ],
       "id": 19,
       "gridPos": {
-        "x": 12,
-        "y": 69,
+        "x": 0,
+        "y": 77,
         "w": 12,
         "h": 8
       }
@@ -1194,7 +1484,7 @@
       "id": 20,
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 85,
         "w": 24,
         "h": 4
       }
@@ -1209,7 +1499,7 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 89,
         "w": 24,
         "h": 9
       }
@@ -1224,7 +1514,7 @@
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 90,
+        "y": 98,
         "w": 24,
         "h": 9
       }
@@ -1239,10 +1529,11 @@
       "id": 23,
       "gridPos": {
         "x": 0,
-        "y": 99,
+        "y": 107,
         "w": 24,
         "h": 9
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }

@@ -33,7 +33,8 @@ DS = {"type": "alexanderzobnin-zabbix-datasource", "uid": "nova-zabbix"}
 # Only these contracts have an implemented collector. Never publish zero for
 # a missing source, unavailable measurement or an unimplemented contract.
 IMPLEMENTED = {
-    "nova.d01.active_incidents", "nova.d01.last_collection_age",
+    "nova.d01.active_incidents", "nova.d01.last_collection_age", "nova.d01.cost_month_usd",
+    "nova.d03.healthy_tasks", "nova.d03.deployment_failures", "nova.d03.task_start_seconds",
     "nova.d06.external_http_status", "nova.d06.external_http_latency_seconds",
     "nova.d07.registered_targets", "nova.d07.draining_targets",
     "nova.d08.subnet_free_ips", "nova.d08.subnet_ip_utilization_pct",
@@ -48,6 +49,20 @@ IMPLEMENTED = {
     "nova.d21.app_backup_age_seconds", "nova.d21.monitoring_backup_age_seconds",
     "nova.d21.snapshot_count", "nova.d26.image_count",
     "nova.d26.image_bytes", "nova.d26.untagged_images",
+    "nova.d28.cost_daily_usd", "nova.d28.cost_month_usd",
+    "nova.d28.forecast_month_usd", "nova.d28.account_forecast_month_usd",
+    "nova.d28.account_forecast_month_p85_lower_usd",
+    "nova.d28.account_forecast_month_p85_upper_usd", "nova.d28.budget_used_pct",
+    "nova.d28.account_cost_month_usd", "nova.d28.tag_coverage_pct",
+    "nova.d28.billing_lag_days", "nova.d28.calculator_estimate_usd",
+    "nova.d28.cost_anomalies",
+    "nova.d29.fargate_vcpu_hours", "nova.d29.fargate_gib_hours",
+    "nova.d29.fargate_cost_estimated_usd",
+    "nova.d29.rds_cost_usd", "nova.d29.nat_cost_usd",
+    "nova.d29.alb_cost_usd", "nova.d29.ecr_cost_usd",
+    "nova.d29.cloudwatch_cost_usd",
+    "nova.d30.idle_tasks", "nova.d30.estimated_savings_usd",
+    "nova.d30.monitoring_cost_usd", "nova.d30.pricing_age_seconds",
 }
 UNIT = {"percent": "%", "s": "s", "bytes": "B", "Bps": "Bps", "decmbytes": "MB",
         "iops": "iops", "pps": "pps", "currencyUSD": "USD"}
@@ -97,7 +112,16 @@ def inventory(catalog, variables):
     for doc in catalog:
         panels = []
         for p in doc["panels"]:
-            t, unit, title = p["target"], p["unit"], p["title"]
+            title, unit = p["title"], p["unit"]
+            if p.get("type") == "text":
+                panels.append({
+                    "title": title,
+                    "type": "text",
+                    "gridPos": p["gridPos"],
+                    "options": p.get("options", {}),
+                })
+                continue
+            t = p["target"]
             if p["source"] == "nova-cloudwatch":
                 key, raw = metric_identity(t)
                 name = raw["metricName"] + " [" + key.rsplit(".", 1)[-1] + "]"
@@ -118,6 +142,14 @@ def inventory(catalog, variables):
                 items[(host, key)] = (name, unit)
                 target = ztarget(GROUP, host, name)
                 title = title.removeprefix("PENDENTE | ")
+                if key == "nova.d01.cost_month_usd":
+                    title = "Custo NOVA no mês (tags, USD)"
+                if key == "nova.d03.healthy_tasks":
+                    title = "Tarefas com saúde confirmada (ECS)"
+                if key == "nova.d03.deployment_failures":
+                    title = "Deployments atuais com rollout FAILED"
+                if key == "nova.d03.task_start_seconds":
+                    title = "Tempo médio de início das tarefas atuais"
                 if key == "nova.d21.snapshot_count":
                     title += " (automated RDS snapshots only)"
                 if key == "nova.d08.subnet_free_ips":
@@ -130,7 +162,15 @@ def inventory(catalog, variables):
                     title = "HTTPS necessário | " + title
             else:
                 target = t
-            panels.append((title, unit, target))
+            panels.append({
+                "title": title,
+                "unit": unit,
+                "target": target,
+                "type": p.get("type", "timeseries"),
+                "gridPos": p.get("gridPos"),
+                "fieldConfig": p.get("fieldConfig", {}),
+                "options": p.get("options", {}),
+            })
         docs.append((doc["uid"], doc["title"], panels))
     for key, unit in (("heartbeat", "short"), ("cycle.ok", "short"),
                       ("cloudwatch.series.available", "short"),
@@ -139,8 +179,11 @@ def inventory(catalog, variables):
                       ("cloudwatch.series.missing", "short"),
                       ("cloudwatch.series.stale", "short"),
                       ("cloudwatch.series.fresh", "short"),
-                      ("source.errors", "short")):
+                      ("source.errors", "short"), ("cycle.duration_seconds", "s"),
+                      ("samples.sent", "short"), ("cloudwatch.coverage_pct", "percent")):
         items[(CONTROL, "nova.collector." + key)] = ("NOVA collector " + key, unit)
+    for key in ("ecs_ok", "billing_account_ok", "billing_project_ok"):
+        items[(CONTROL, "nova.finops."+key)] = ("NOVA FinOps "+key, "short")
     return specs, items, docs
 
 
@@ -406,11 +449,15 @@ def ensure_triggers(z, interval):
     checks = [
         ("NOVA collector heartbeat missing", "nodata(/"+host+"/nova.collector.heartbeat,"+str(interval*3)+"s)=1", 4),
         ("NOVA collector source failure", "last(/"+host+"/nova.collector.cycle.ok)=0", 3),
-        ("NOVA collector no CloudWatch series", "max(/"+host+"/nova.collector.cloudwatch.series.available,#2)=0", 3),
-        ("NOVA collector no fresh CloudWatch series", "max(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=0", 3),
+        ("NOVA collector no CloudWatch series", "count(/"+host+"/nova.collector.cloudwatch.series.available,#2)=2 and max(/"+host+"/nova.collector.cloudwatch.series.available,#2)=0", 3),
+        ("NOVA collector no fresh CloudWatch series", "count(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=2 and max(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=0", 3),
+        ("NOVA FinOps ECS inventory repeatedly unavailable",
+         "count(/"+host+"/nova.finops.ecs_ok,#3)=3 and max(/"+host+"/nova.finops.ecs_ok,#3)=0", 3),
+        ("NOVA FinOps account billing repeatedly unavailable",
+         "count(/"+host+"/nova.finops.billing_account_ok,#2)=2 and max(/"+host+"/nova.finops.billing_account_ok,#2)=0", 2),
     ]
     for desc, expression, priority in checks:
-        old = z.call("trigger.get", {"filter": {"description": [desc]}, "output": ["triggerid", "expression"]})
+        old = z.call("trigger.get", {"host": host, "filter": {"description": [desc]}, "output": ["triggerid", "expression"]})
         if not old:
             z.call("trigger.create", {"description": desc, "expression": expression, "priority": priority,
                                       "tags": [{"tag": "managed-by", "value": "nova"}]})
@@ -422,22 +469,88 @@ def ensure_triggers(z, interval):
 
 def live_dashboard(doc, implemented):
     uid, title, panels = doc
-    notice = ("**NOVA / Zabbix live** — AWS data is mirrored via the ECS collector. "
-              "PENDENTE = source not implemented; HTTPS necessário = optional HTTPS probe; "
-              "missing data is not zero. Full scope and original templates remain in monitoring/grafana.")
-    out = [{"id": 1, "title": "Coleta e cobertura", "type": "text",
-            "gridPos": {"x": 0, "y": 0, "w": 24, "h": 4},
-            "options": {"mode": "markdown", "content": notice}}]
-    for i, (name, unit, t) in enumerate(panels):
-        out.append({"id": i+2, "title": name, "type": "timeseries", "datasource": DS,
-                    "gridPos": {"x": (i%2)*12, "y": 4+(i//2)*8, "w": 12, "h": 8},
-                    "fieldConfig": {"defaults": {"unit": unit, "noValue": "Sem dados",
-                                                  "custom": {"spanNulls": False}}, "overrides": []},
-                    "targets": [t], "options": {"legend": {"displayMode": "table", "placement": "bottom"}}})
-    return {"id": None, "uid": "zbx-"+uid, "title": title+" | Zabbix", "schemaVersion": 39,
-            "tags": ["nova", "zabbix-live", "managed"], "editable": True,
-            "time": {"from": "now-6h", "to": "now"}, "refresh": "5m", "timezone": "browser",
-            "templating": {"list": []}, "panels": out}
+    is_finops = uid.startswith(("nova-28-", "nova-29-", "nova-30-"))
+    out = []
+    for i, panel in enumerate(panels, 1):
+        if panel["type"] == "text":
+            options = dict(panel.get("options", {}))
+            if panel["title"] == "NOVA | Contexto e leitura":
+                options["content"] = ("**Zabbix Live** · " + options.get("content", "") +
+                                      "\nDados espelhados pelo coletor; ausência de amostra não é zero.")
+            out.append({"id": i, "title": panel["title"], "type": "text",
+                        "gridPos": panel["gridPos"], "options": options})
+            continue
+        unit = panel["unit"]
+        field_config = json.loads(json.dumps(panel.get("fieldConfig") or {
+            "defaults": {"unit": unit, "noValue": "Sem dados"}, "overrides": []}))
+        defaults = field_config.setdefault("defaults", {})
+        defaults["noValue"] = ("Não instrumentado" if panel["title"].startswith("PENDENTE | ")
+                               else "Sem dados")
+        if panel.get("type") == "timeseries":
+            defaults.setdefault("custom", {})["spanNulls"] = False
+        out.append({"id": i, "title": panel["title"], "type": panel.get("type", "timeseries"),
+                    "datasource": DS, "gridPos": panel["gridPos"],
+                    "fieldConfig": field_config, "targets": [panel["target"]],
+                    "options": panel.get("options", {})})
+    if uid.startswith(("nova-01-", "nova-17-")):
+        # Real collector telemetry, independent of the dashboard query inventory.
+        y = max((p["gridPos"]["y"] + p["gridPos"]["h"] for p in out), default=0)
+        out.append({"id": len(out)+1, "title": "Seção | Qualidade da coleta", "type": "text",
+                    "gridPos": {"x": 0, "y": y, "w": 24, "h": 2},
+                    "options": {"mode": "markdown", "content": "**Telemetria do coletor** — cobertura de séries elegíveis, não disponibilidade da aplicação. Métricas antigas não provam saúde atual."}})
+        y += 2
+        controls = [
+            ("cycle.ok", "Último ciclo saudável", "short"),
+            ("cloudwatch.coverage_pct", "Cobertura de séries recentes", "percent"),
+            ("source.errors", "Erros de fontes no ciclo", "short"),
+            ("cycle.duration_seconds", "Duração da coleta", "s"),
+            ("cloudwatch.series.fresh", "Séries recentes", "short"),
+            ("cloudwatch.series.missing", "Séries sem amostras", "short"),
+            ("cloudwatch.series.stale", "Séries atrasadas", "short"),
+            ("samples.sent", "Amostras de dados enviadas", "short"),
+        ]
+        for n, (key, label, unit) in enumerate(controls):
+            defaults = {"unit": unit, "noValue": "Sem dados",
+                        "color": {"mode": "fixed", "fixedColor": "#5794F2"}}
+            if key == "cycle.ok":
+                defaults["mappings"] = [{"type": "value", "options": {
+                    "0": {"text": "FALHA", "color": "red"},
+                    "1": {"text": "OK", "color": "green"}}}]
+            if unit == "percent":
+                defaults.update({"min": 0, "max": 100})
+            out.append({"id": len(out)+1, "title": label, "type": "stat",
+                        "datasource": DS, "gridPos": {"x": (n%4)*6, "y": y+(n//4)*5, "w": 6, "h": 5},
+                        "fieldConfig": {"defaults": defaults, "overrides": []},
+                        "targets": [ztarget(GROUP, CONTROL, "NOVA collector "+key)],
+                        "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                                    "graphMode": "area", "colorMode": "value", "textMode": "value"}})
+    if uid.startswith(("nova-28-", "nova-30-")):
+        y = max((p["gridPos"]["y"] + p["gridPos"]["h"] for p in out), default=0)
+        out.append({"id": len(out)+1, "type": "text", "title": "Seção | Estado das fontes FinOps",
+                    "gridPos": {"x": 0, "y": y, "w": 24, "h": 2},
+                    "options": {"mode": "markdown", "content": "**Última tentativa por fonte** — billing é consultado a cada hora; sem tags ou permissão, o escopo pode estar indisponível."}})
+        for n, (key, label) in enumerate((("ecs_ok", "Inventário ECS"),
+                                           ("billing_account_ok", "Billing da conta"),
+                                           ("billing_project_ok", "Billing por tags"))):
+            out.append({"id": len(out)+1, "type": "stat", "title": label, "datasource": DS,
+                        "gridPos": {"x": n*8, "y": y+2, "w": 8, "h": 5},
+                        "fieldConfig": {"defaults": {"noValue": "Sem dados",
+                            "mappings": [{"type": "value", "options": {
+                                "0": {"text": "INDISPONÍVEL", "color": "red"},
+                                "1": {"text": "DISPONÍVEL", "color": "green"}}}]}, "overrides": []},
+                        "targets": [ztarget(GROUP, CONTROL, "NOVA FinOps "+key)],
+                        "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                                    "graphMode": "none", "colorMode": "value", "textMode": "value"}})
+    return {
+        "id": None, "uid": "zbx-" + uid, "title": title + " | Live",
+        "schemaVersion": 39, "tags": ["nova", "nova-v2", "zabbix-live", "managed"],
+        "editable": True, "time": {"from": "now-30d" if is_finops else "now-24h", "to": "now"},
+        "refresh": "15m" if is_finops else "5m", "timezone": "browser",
+        "templating": {"list": []}, "graphTooltip": 1,
+        "links": [{"title": "Navegação NOVA Live", "type": "dashboards", "tags": ["zabbix-live"],
+                   "asDropdown": True, "keepTime": True, "includeVars": False}],
+        "panels": out,
+    }
 
 
 def ensure_original_dashboards(grafana, docs):
@@ -683,6 +796,23 @@ def coverage(specs, values, clock):
             "fresh": len(fresh)}
 
 
+def coverage_details(specs, values, clock):
+    """Report contract identities only; no resource dimensions or sample values."""
+    details = []
+    for key, spec in sorted(specs.items()):
+        if not all(spec["dimensions"].values()):
+            continue
+        data = values.get(key, {})
+        status = "missing" if not data else "stale" if not any(
+            0 <= clock - ts <= max(900, int(spec["period"]) * 3) for ts in data
+        ) else None
+        if status:
+            details.append({"key": key, "namespace": spec["namespace"],
+                            "metric": spec["metricName"], "statistic": spec["statistic"],
+                            "period": spec["period"], "status": status})
+    return details
+
+
 def emit_cycle(status, counts, errors, clock):
     # JSON is intentionally restricted to counters and status, never credentials.
     print(json.dumps({"event": "nova_monitoring_cycle", "status": status,
@@ -783,9 +913,16 @@ def run():
             samples = sorted(unique.values(), key=lambda s: (s["host"], s["key"], s["clock"]))
             counts = coverage(specs, values, clock)
             healthy_cycle = errors == 0 and counts["fresh"] > 0
-            for key, v in (("heartbeat", 1), ("cycle.ok", int(healthy_cycle)),
-                           ("source.errors", errors),
-                           *(("cloudwatch.series."+k, v) for k, v in counts.items())):
+            data_sample_count = len(samples)
+            control_values = [("heartbeat", 1), ("cycle.ok", int(healthy_cycle)),
+                              ("source.errors", errors),
+                              ("cycle.duration_seconds", time.monotonic()-start),
+                              ("samples.sent", data_sample_count),
+                              *(("cloudwatch.series."+k, v) for k, v in counts.items())]
+            if counts["expected"] > 0:
+                control_values.append(("cloudwatch.coverage_pct",
+                                       100.0*counts["fresh"]/counts["expected"]))
+            for key, v in control_values:
                 samples.append(row(CONTROL, "nova.collector."+key, v, clock))
             # Commit cursors only for batches acknowledged by Zabbix.
             for i in range(0, len(samples), 200):
@@ -798,7 +935,9 @@ def run():
                 mark_ready(clock)
             status = ("failed" if not healthy_cycle else
                       "degraded" if counts["missing"] or counts["stale"] else "ok")
-            emit_cycle(status, counts, errors, clock)
+            emit_cycle(status, {**counts, "data_samples": data_sample_count}, errors, clock)
+            print(json.dumps({"event": "nova_monitoring_coverage_detail", "timestamp": clock,
+                              "series": coverage_details(specs, values, clock)}, separators=(",", ":")), flush=True)
             print("NOVA collection: series=%d/%d, samples=%d, errors=%d" %
                   (counts["available"], counts["expected"], len(samples), errors), flush=True)
             if healthy_cycle:

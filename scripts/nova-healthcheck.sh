@@ -248,7 +248,7 @@ if [[ -n "$VPC_ID" ]]; then
 else
   warn 'VPC e NAT Gateways' 'ALB nao retornou VPC ID'
 fi
-for group in "/ecs/${BASE_NAME}/frontend" "/ecs/${BASE_NAME}/backend" "$LOG_GROUP"; do
+for group in "/ecs/${BASE_NAME}/frontend" "/ecs/${BASE_NAME}/backend" "$LOG_GROUP" "/ecs/${BASE_NAME}/finops"; do
   lg="$(aws_json logs describe-log-groups --log-group-name-prefix "$group")" || lg=''
   if [[ -n "$lg" ]] && jq -e --arg g "$group" '.logGroups[]? | select(.logGroupName==$g)' <<<"$lg" >/dev/null 2>&1; then
     ok 'CloudWatch Logs' "$group"
@@ -259,19 +259,36 @@ section 'BOOTSTRAP DO MONITORAMENTO (TAREFA ATUAL)'
 if [[ -n "${monitor_task:-}" ]]; then
   task_id="${monitor_task##*/}"
   stream="monitoring-bootstrap/monitoring-bootstrap/${task_id}"
-  bootstrap_logs="$(aws_json logs get-log-events --log-group-name "$LOG_GROUP" --log-stream-name "$stream" --start-from-head --limit 1000)" || bootstrap_logs=''
-  if [[ -z "$bootstrap_logs" ]]; then
-    warn 'Bootstrap NOVA' 'Log stream da tarefa atual indisponivel'
-  elif jq -e '.events[]?.message | contains("NOVA monitoring bootstrap complete")' <<<"$bootstrap_logs" >/dev/null 2>&1; then
-    ok 'Bootstrap NOVA' "Concluido na tarefa atual ${task_id:0:12}"
-  elif jq -e '.events[]?.message | contains("MONITORING BOOTSTRAP FAILED")' <<<"$bootstrap_logs" >/dev/null 2>&1; then
-    bad 'Bootstrap NOVA' 'Falha na tarefa atual; revisar CloudWatch Logs'
-    jq -r '.events[]?.message | select(contains("MONITORING BOOTSTRAP FAILED"))' <<<"$bootstrap_logs" | tail -n 2
+  # Match the current task stream, not a capped page of historic messages.
+  bootstrap_logs="$(aws_json logs filter-log-events --log-group-name "$LOG_GROUP" --log-stream-names "$stream" --filter-pattern '"NOVA monitoring bootstrap complete"')" || bootstrap_logs=''
+  verification="$(aws_json logs filter-log-events --log-group-name "$LOG_GROUP" --log-stream-names "$stream" --start-time "$(( ($(date +%s) - 2700) * 1000 ))" --filter-pattern '"NOVA monitoring verification passed"')" || verification=''
+  if [[ -n "$verification" ]] && jq -e '.events | length > 0' <<<"$verification" >/dev/null 2>&1; then
+    ok 'Bootstrap NOVA' 'Coletor confirmou ciclo recente na tarefa atual'
+  elif [[ -n "$bootstrap_logs" ]] && jq -e '.events | length > 0' <<<"$bootstrap_logs" >/dev/null 2>&1; then
+    warn 'Bootstrap NOVA' 'Bootstrap concluido; ciclo recente nao confirmado'
   else
-    warn 'Bootstrap NOVA' 'Sem conclusao registrada na tarefa atual'
+    warn 'Bootstrap NOVA' 'Sem evidencia de conclusao ou ciclo recente na tarefa atual'
   fi
 else
   bad 'Bootstrap NOVA' 'Nao existe tarefa atual de monitoramento RUNNING'
+fi
+
+section 'FINOPS COLETOR CONTINUO (TAREFA ATUAL)'
+if [[ -n "${monitor_task:-}" ]]; then
+  finops_task_id="${monitor_task##*/}"
+  finops_stream="finops-collector/finops-collector/$finops_task_id"
+  finops_logs="$(aws_json logs get-log-events --log-group-name "/ecs/${BASE_NAME}/finops" --log-stream-name "$finops_stream" --limit 100)" || finops_logs=''
+  if [[ -z "$finops_logs" ]]; then
+    warn 'FinOps NOVA' 'Log stream da tarefa atual indisponivel'
+  elif jq -e --argjson cutoff "$(( ($(date +%s) - 7200) * 1000 ))" '.events | any(.[]; .timestamp >= $cutoff and (try (.message | fromjson | (.event=="nova_finops_cycle" and .status=="ok" and .ecs_samples_sent==true and (.metrics_sent // 0)>=2)) catch false))' <<<"$finops_logs" >/dev/null 2>&1; then
+    ok 'FinOps NOVA' "Amostras ECS recentes confirmadas pelo Zabbix na tarefa $finops_task_id"
+  elif jq -e '.events[]?.message | contains("nova_finops_cycle")' <<<"$finops_logs" >/dev/null 2>&1; then
+    warn 'FinOps NOVA' 'Sem amostras ECS completas confirmadas nas ultimas 2 horas'
+  else
+    warn 'FinOps NOVA' 'Sem ciclo de coleta registrado na tarefa atual'
+  fi
+else
+  warn 'FinOps NOVA' 'Tarefa de monitoramento indisponivel'
 fi
 
 section 'ECR (IMAGENS DISPONIVEIS)'
