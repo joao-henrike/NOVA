@@ -227,3 +227,27 @@ explicitly if a complete report exceeds the event size limit.
 Use the AWS-authenticated report exporter (see next section). It does not
 expose an unauthenticated ECS/ALB endpoint. No new storage or IAM write
 permission is introduced.
+
+
+### Export using AWS CloudShell or an authorized workstation
+
+After deploying the ECS worker, run:
+    python3 finops/ecs_report.py --account YOUR_AWS_ACCOUNT_ID --output ~/nova-finops-report
+
+The destination must not exist. The exporter reads the last 48 hours from
+the existing private log group and verifies the caller account. It uses the
+AWS CLI, Python standard library and no external packages. Open report.html
+locally: filter tables, review source freshness and use "Exportar PDF /
+imprimir" to save a PDF via the browser. The bundle also includes a native
+multi-sheet Excel XLSX, separate UTF-8 CSV tables and complete JSON. XLSX
+preserves numeric values; CSV protects formula-like source labels. No export
+contains raw log payloads or secrets. Download via the CloudShell file
+download interface; keep the reports private. Operator needs
+logs:FilterLogEvents on the FinOps log group and authenticated AWS access.
+The ECS worker remains read-only and no public report server is opened.
+
+Billing totals and operational samples have independent timestamps and are
+not combined. The existing authenticated Grafana dashboards remain the live
+interface; the HTML report is an offline snapshot, not an independently
+hosted authenticated web service. Further breakdown by resource ID requires
+CUR/Data Exports or separately reviewed resource-level billing telemetry.
