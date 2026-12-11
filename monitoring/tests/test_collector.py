@@ -108,6 +108,31 @@ class CollectorTests(unittest.TestCase):
             for p in optimization["panels"]
         ))
 
+    def test_finops_alerts_are_idempotent_and_require_multiple_observations(self):
+        class FakeZabbix:
+            def __init__(self):
+                self.triggers = {}
+            def call(self, method, params):
+                if method == "trigger.get":
+                    self.assert_host = params["host"]
+                    found = self.triggers.get(params["filter"]["description"][0])
+                    return [found] if found else []
+                if method == "trigger.create":
+                    self.triggers[params["description"]] = {
+                        "triggerid": str(len(self.triggers)+1),
+                        "expression": params["expression"]}
+                else:
+                    raise AssertionError(method)
+        z = FakeZabbix()
+        collector.ensure_triggers(z, 900)
+        collector.ensure_triggers(z, 900)
+        self.assertEqual(z.assert_host, collector.CONTROL)
+        self.assertEqual(len(z.triggers), 6)
+        self.assertIn("count(/NOVA-Collector/nova.finops.ecs_ok,#3)=3",
+                      z.triggers["NOVA FinOps ECS inventory repeatedly unavailable"]["expression"])
+        self.assertIn("count(/NOVA-Collector/nova.finops.billing_account_ok,#2)=2",
+                      z.triggers["NOVA FinOps account billing repeatedly unavailable"]["expression"])
+
     def test_restore_cursors_preserves_newer_acknowledged_values(self):
         class FakeZabbix:
             def call(self, method, params):

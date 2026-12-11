@@ -449,11 +449,15 @@ def ensure_triggers(z, interval):
     checks = [
         ("NOVA collector heartbeat missing", "nodata(/"+host+"/nova.collector.heartbeat,"+str(interval*3)+"s)=1", 4),
         ("NOVA collector source failure", "last(/"+host+"/nova.collector.cycle.ok)=0", 3),
-        ("NOVA collector no CloudWatch series", "max(/"+host+"/nova.collector.cloudwatch.series.available,#2)=0", 3),
-        ("NOVA collector no fresh CloudWatch series", "max(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=0", 3),
+        ("NOVA collector no CloudWatch series", "count(/"+host+"/nova.collector.cloudwatch.series.available,#2)=2 and max(/"+host+"/nova.collector.cloudwatch.series.available,#2)=0", 3),
+        ("NOVA collector no fresh CloudWatch series", "count(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=2 and max(/"+host+"/nova.collector.cloudwatch.series.fresh,#2)=0", 3),
+        ("NOVA FinOps ECS inventory repeatedly unavailable",
+         "count(/"+host+"/nova.finops.ecs_ok,#3)=3 and max(/"+host+"/nova.finops.ecs_ok,#3)=0", 3),
+        ("NOVA FinOps account billing repeatedly unavailable",
+         "count(/"+host+"/nova.finops.billing_account_ok,#2)=2 and max(/"+host+"/nova.finops.billing_account_ok,#2)=0", 2),
     ]
     for desc, expression, priority in checks:
-        old = z.call("trigger.get", {"filter": {"description": [desc]}, "output": ["triggerid", "expression"]})
+        old = z.call("trigger.get", {"host": host, "filter": {"description": [desc]}, "output": ["triggerid", "expression"]})
         if not old:
             z.call("trigger.create", {"description": desc, "expression": expression, "priority": priority,
                                       "tags": [{"tag": "managed-by", "value": "nova"}]})

@@ -295,6 +295,16 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(usage["operational"]["nova.d03.task_start_seconds"], 10)
         self.assertEqual(usage["operational"]["nova.d03.deployment_failures"], 0)
 
+    def test_ecs_inventory_mismatch_does_not_return_partial_totals(self):
+        class FakeECS:
+            def describe_services(self, **kwargs):
+                return {"services": [{"runningCount": 1}]}
+            def list_tasks(self, **kwargs):
+                return {"taskArns": []}
+        with self.assertRaisesRegex(RuntimeError, "running task count changed"):
+            worker.collect_ecs_usage(FakeECS(), "cluster", ["service"],
+                                     dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc))
+
     def test_failed_ecs_refresh_does_not_republish_stale_usage(self):
         from unittest.mock import patch
         now = dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)

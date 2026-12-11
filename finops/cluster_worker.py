@@ -317,7 +317,9 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
                 arch = definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64")
                 architectures.add(arch)
                 started = task.get("startedAt")
-                seconds = INTERVAL if not started else min(INTERVAL,max(0,(now-started.astimezone(UTC)).total_seconds()))
+                if started is None:
+                    raise RuntimeError("ECS running task start timestamp missing")
+                seconds = min(INTERVAL,max(0,(now-started.astimezone(UTC)).total_seconds()))
                 task_vcpu_hours = (cpu/1024.0)*(seconds/3600.0)
                 task_gib_hours = (memory/1024.0)*(seconds/3600.0)
                 vcpu_hours += task_vcpu_hours
@@ -329,6 +331,8 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
                 arch_usage["gib_hours"] += task_gib_hours
         if number(service.get("runningCount")) != service_running:
             complete_inventory = False
+    if not complete_inventory:
+        raise RuntimeError("ECS running task count changed during inventory")
     operational = {}
     if complete_inventory and all(t.get("healthStatus") in ("HEALTHY", "UNHEALTHY") for t in observed_tasks):
         operational["nova.d03.healthy_tasks"] = sum(t["healthStatus"] == "HEALTHY" for t in observed_tasks)
@@ -540,8 +544,8 @@ def cycle(api,state,now):
                 )
             except Exception as exc:
                 print("NOVA FinOps anomaly query unavailable: "+type(exc).__name__,flush=True)
-        metrics["nova.finops.billing_account_ok"]=int(bool(account_days))
-        metrics["nova.finops.billing_project_ok"]=int(bool(project_rows))
+        metrics["nova.finops.billing_account_ok"]=int("nova.d28.account_cost_month_usd" in metrics)
+        metrics["nova.finops.billing_project_ok"]=int("nova.d28.cost_month_usd" in metrics)
         if "nova.d28.cost_month_usd" in metrics:
             metrics["nova.d01.cost_month_usd"]=metrics["nova.d28.cost_month_usd"]
         print(json.dumps({"event":"nova_finops_billing_refresh",
