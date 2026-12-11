@@ -386,6 +386,24 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           Resource = "*"
         },
         {
+          Sid      = "ReadFinOpsWorker"
+          Effect   = "Allow"
+          Action   = ["s3:GetObject"]
+          Resource = "${aws_s3_bucket.monitoring_assets.arn}/finops/worker.py"
+        },
+        {
+          Sid      = "DecryptFinOpsWorker"
+          Effect   = "Allow"
+          Action   = ["kms:Decrypt"]
+          Resource = aws_kms_key.monitoring_assets.arn
+          Condition = {
+            StringEquals = {
+              "kms:ViaService"                   = "s3.${var.aws_region}.amazonaws.com"
+              "kms:EncryptionContext:aws:s3:arn" = "${aws_s3_bucket.monitoring_assets.arn}/finops/worker.py"
+            }
+          }
+        },
+        {
           Sid    = "WriteOnlyPrivateFinOpsSnapshots"
           Effect = "Allow"
           Action = ["s3:PutObject"]
@@ -583,6 +601,18 @@ resource "aws_s3_object" "monitoring_dashboards" {
   content_type = "application/json"
   source_hash  = sha256(local.nova_original_dashboards_json)
   depends_on   = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
+}
+
+# Keep the worker source outside the ECS registration payload; verify its digest at startup.
+resource "aws_s3_object" "finops_worker" {
+  bucket                 = aws_s3_bucket.monitoring_assets.id
+  key                    = "finops/worker.py"
+  content                = file("${path.module}/finops/cluster_worker.py")
+  content_type           = "text/x-python"
+  source_hash            = filesha256("${path.module}/finops/cluster_worker.py")
+  server_side_encryption = "aws:kms"
+  kms_key_id             = aws_kms_key.monitoring_assets.arn
+  depends_on             = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
 }
 
 # Candidate mount paths match the isolated Docker runtime test and wrapper images.
@@ -1156,12 +1186,13 @@ resource "aws_ecs_task_definition" "monitoring" {
 
       entryPoint = ["/var/lang/bin/python3.12", "-c"]
       command = [
-        "import base64,gzip,os; exec(compile(gzip.decompress(base64.b64decode(os.environ['NOVA_FINOPS_WORKER_GZIP_B64'])), '<nova-finops-worker>', 'exec'))"
+        file("${path.module}/finops/worker_loader.py")
       ]
 
       environment = [
         { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
-        { name = "NOVA_FINOPS_WORKER_GZIP_B64", value = base64gzip(file("${path.module}/finops/cluster_worker.py")) },
+        { name = "NOVA_FINOPS_WORKER_KEY", value = aws_s3_object.finops_worker.key },
+        { name = "NOVA_FINOPS_WORKER_SHA256", value = filesha256("${path.module}/finops/cluster_worker.py") },
         { name = "NOVA_FINOPS_REGION", value = var.aws_region },
         { name = "NOVA_FINOPS_REPORT_BUCKET", value = aws_s3_bucket.monitoring_assets.id },
         { name = "NOVA_FINOPS_REPORT_KMS_ARN", value = aws_kms_key.monitoring_assets.arn },
@@ -1206,6 +1237,7 @@ resource "aws_ecs_task_definition" "monitoring" {
   depends_on = [
     aws_secretsmanager_secret_version.grafana_admin,
     aws_iam_role_policy.ecs_finops_readonly,
+    aws_s3_object.finops_worker,
     aws_cloudwatch_log_group.finops
   ]
 
