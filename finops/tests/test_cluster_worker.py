@@ -179,6 +179,27 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
                 return {"PriceList":[json.dumps(product)]}
         self.assertEqual(worker.unique_rate(Fake(), "AmazonEC2", {}, {"Hrs"}), 0.04)
 
+    def test_lowercase_aws_price_units(self):
+        class Fake:
+            def get_products(self, **kwargs):
+                return {"PriceList": [json.dumps({
+                    "product": {"sku": "fixture"},
+                    "terms": {"OnDemand": {"term": {"priceDimensions": {
+                        "rate": {"unit": "hours", "beginRange": "0", "endRange": "Inf",
+                                 "pricePerUnit": {"USD": "0.0404800000"}}
+                    }}}}
+                })]}
+        self.assertEqual(worker.unique_rate(Fake(), "AmazonECS", {}, {"Hours"}), 0.04048)
+        self.assertEqual(worker.first_tier_rate(Fake(), "AmazonECS", {}, {"Hours"}), 0.04048)
+        self.assertIsNone(worker.unique_rate(Fake(), "AmazonECS", {}, {"GB"}))
+
+    def test_billing_errors_are_safe_identifiers(self):
+        class FakeError(Exception):
+            response = {"Error": {"Code": "AccessDeniedException", "Message": "private"}}
+        self.assertEqual(worker.safe_error_code(FakeError()), "AccessDeniedException")
+        FakeError.response["Error"]["Code"] = "private"
+        self.assertEqual(worker.safe_error_code(FakeError()), "FakeError")
+
     def test_zabbix_metric_allowlist_only_accepts_finops_hosts(self):
         rows = worker.metric_rows({
             "nova.d28.cost_month_usd": 9.75,

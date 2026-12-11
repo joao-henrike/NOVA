@@ -230,8 +230,16 @@ def main():
             known = sum(r.get('incoming_bytes') is not None for r in groups)
             say('PASS' if len(groups) == 6 and known == 6 else 'WARN', 'Ingestão de logs', f'Grupos={len(groups)}; com bytes conhecidos={known}; ausência não é zero')
             rates = (op or {}).get('rates') or {}
-            priced = sum(isinstance(v, (int,float)) for v in rates.values())
-            say('PASS' if priced and priced == len(rates) else 'WARN', 'Price List', f'Tarifas disponíveis={priced}/{len(rates)}')
+            rds_rates = (op or {}).get('rds_rates') or []
+            all_rates = list(rates.values()) + [r.get('usd_per_hour') for r in rds_rates]
+            priced = sum(isinstance(v, (int,float)) for v in all_rates)
+            say('PASS' if priced and priced == len(all_rates) else 'WARN', 'Price List', f'Tarifas disponíveis={priced}/{len(all_rates)}')
+            for key, value in rates.items():
+                if value is None and re.fullmatch(r'[a-z0-9_]+', key):
+                    say('INFO', 'Tarifa indisponível', key)
+            for r in rds_rates:
+                if r.get('usd_per_hour') is None and r.get('component') in ('application', 'monitoring'):
+                    say('INFO', 'Tarifa RDS indisponível', r['component'])
             if (bill or {}).get('metrics', {}).get('nova.d28.calculator_estimate_usd') is None:
                 say('SKIP', 'Pricing Calculator', 'Estimativa existente não configurada ou indisponível')
             else:

@@ -376,7 +376,7 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
         {
           Sid      = "ReadNOVAPrimaryBillingView"
           Effect   = "Allow"
-          Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast"]
+          Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "billing:GetBillingViewData"]
           Resource = "arn:aws:billing::${data.aws_caller_identity.current.account_id}:billingview/primary"
         },
         {
