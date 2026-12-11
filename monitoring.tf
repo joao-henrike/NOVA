@@ -395,8 +395,8 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           ]
           Condition = {
             StringEquals = {
-              "s3:x-amz-server-side-encryption"                   = "aws:kms"
-              "s3:x-amz-server-side-encryption-aws-kms-key-id"   = aws_kms_key.monitoring_assets.arn
+              "s3:x-amz-server-side-encryption"                = "aws:kms"
+              "s3:x-amz-server-side-encryption-aws-kms-key-id" = aws_kms_key.monitoring_assets.arn
             }
           }
         },
