@@ -517,7 +517,6 @@ def cycle(api,state,now):
                           "project_scope":"available" if project_rows else "untagged_or_unavailable",
                           "account_forecast_source":"cost_explorer" if "nova.d28.account_forecast_month_usd" in metrics else "unavailable",
                           "project_forecast_source":"rolling_estimate" if "nova.d28.forecast_month_usd" in metrics else "unavailable",
-                          "anomaly_monitor_configured":bool(ANOMALY_MONITOR_ARN),
                           "timestamp":clock}),flush=True)
 
     if clock-state["pricing_at"]>=86400:
@@ -575,12 +574,8 @@ def main():
         raise RuntimeError("FinOps AWS account scope is missing or invalid")
     api=clients()
     state={"billing_at":0,"pricing_at":0,"rates":{},"rds_records":{},"usage":{}}
-    print(json.dumps({"event":"nova_finops_start","region":REGION,
-                      "collection_interval_seconds":INTERVAL,
-                      "billing_refresh_seconds":BILLING_INTERVAL,
-                      "calculator_estimate_configured":bool(CALCULATOR_ID),
-                      "cost_anomaly_monitor_configured":bool(ANOMALY_MONITOR_ARN),
-                      "budget_reference_configured":BUDGET_USD>0}),flush=True)
+    # Do not log runtime configuration, including values derived from identifiers.
+    print(json.dumps({"event":"nova_finops_start"}),flush=True)
     while True:
         started=time.monotonic()
         try:
