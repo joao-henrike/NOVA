@@ -205,3 +205,25 @@ AWS resources.
 The deployment gate requires a current-task CloudWatch event confirming both ECS usage samples were acknowledged by Zabbix, not merely a pricing-age or billing sample. Health checks report missing recent ECS samples as a warning. AWS billing availability, tag coverage and optional estimate/anomaly configuration are separate checks. Failed ECS inventory reads never reuse previous inventory under a new timestamp. The worker does not log account IDs or cluster names.
 
 The worker additionally mirrors tagged MTD project spend into the executive dashboard, and publishes current ECS task health/startup/rollout observations only when known. FinOps source status is sent to NOVA-Collector; account and tagged-billing availability are evaluated separately on each hourly refresh. No additional AWS API requests or write permissions are introduced.
+
+
+## Private ECS cost report (HTML / spreadsheet / PDF)
+
+The ECS sidecar emits versioned billing and operational aggregates to its
+existing private FinOps CloudWatch log group. Billing includes all returned
+Cost Explorer SERVICE × USAGE_TYPE groups, separate account and tagged NOVA
+scopes, and daily estimated flags. No raw application logs, account identifiers,
+credentials or task ARNs are included. Cost aggregates are sensitive business
+information: restrict log-reader IAM and exported files accordingly.
+
+The worker samples AWS/Logs IncomingBytes and IncomingLogEvents by six known
+ECS log groups, using the last aligned 15-minute window with a five-minute lag.
+No raw log messages are queried. IncomingBytes is not billed bytes; the
+CloudWatch service and usage-type amounts come from Cost Explorer. Public
+Price List rates and capacity estimates are separate from billed totals.
+Missing observations stay null, including sparse logs. The export fails
+explicitly if a complete report exceeds the event size limit.
+
+Use the AWS-authenticated report exporter (see next section). It does not
+expose an unauthenticated ECS/ALB endpoint. No new storage or IAM write
+permission is introduced.

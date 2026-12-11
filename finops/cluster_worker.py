@@ -65,7 +65,7 @@ def project_filter(account):
 def read_cost_rows(client, start, end, filter_expression, billing_view_arn=None):
     """Read Cost Explorer pages explicitly: GetCostAndUsage is not a boto3 paginator."""
     rows, estimated = [], {}
-    token = None
+    token, seen_tokens = None, set()
     while True:
         request = {
             "BillingViewArn": billing_view_arn or primary_billing_view_arn(ACCOUNT),
@@ -95,6 +95,9 @@ def read_cost_rows(client, start, end, filter_expression, billing_view_arn=None)
         token = page.get("NextPageToken")
         if not token:
             return rows, estimated
+        if token in seen_tokens:
+            raise RuntimeError("Cost Explorer pagination repeated a token")
+        seen_tokens.add(token)
 
 def forecast_month(mtd, daily, estimated, today):
     complete = sorted(d for d, is_estimated in estimated.items()
@@ -209,6 +212,80 @@ def summarize_costs(account_rows, account_days, project_rows, project_days, toda
     if complete:
         metrics["nova.d28.billing_lag_days"] = max(0, ((today - dt.timedelta(days=1))-max(complete)).days)
     return metrics
+
+
+def billing_report(account_rows, account_days, project_rows, project_days, now, metrics):
+    """Explicit billing aggregates for private exports; no raw logs or identifiers."""
+    def scope(rows, days, available):
+        daily, usage = {}, {}
+        if available:
+            for day in days:
+                daily[day.isoformat()] = 0.0
+            for row in rows:
+                day = row["day"].isoformat()
+                daily[day] = daily.get(day, 0.0) + row["amount"]
+                key = (row["service"], row["usage"])
+                usage[key] = usage.get(key, 0.0) + row["amount"]
+        return {
+            "available": available,
+            "total_usd": math.fsum(daily.values()) if available else None,
+            "days": [{"date": day, "usd": value,
+                      "estimated": days.get(as_date(day), True)}
+                     for day, value in sorted(daily.items())],
+            "usage": [{"service": service, "usage_type": kind, "usd": cost}
+                      for (service, kind), cost in sorted(usage.items())],
+        }
+    return {
+        "event": "nova_finops_billing_report", "version": 1,
+        "timestamp": int(now.timestamp()), "currency": "USD",
+        "period_start": month_start(now.date()).isoformat(),
+        "period_end_exclusive": (now.date() + dt.timedelta(days=1)).isoformat(),
+        "account": scope(account_rows, account_days, bool(account_days)),
+        "project": scope(project_rows, project_days, bool(project_rows)),
+        "metrics": {key: value for key, value in metrics.items()
+                    if key.startswith(("nova.d28.", "nova.d29."))},
+    }
+
+
+def log_usage(cw, now):
+    """Observe aligned closed 15-minute windows, delayed five minutes for ingestion.
+    IncomingBytes is telemetry, not the amount billed by CloudWatch Logs.
+    No GetLogEvents, FilterLogEvents or Logs Insights calls from the task.
+    """
+    period = 900
+    end = dt.datetime.fromtimestamp(
+        (int(now.timestamp()) - 300) // period * period, UTC)
+    start = end - dt.timedelta(seconds=period)
+    groups = ("frontend", "backend", "monitoring", "db-bootstrap", "db-migration", "finops")
+    result = []
+    for component in groups:
+        row = {"component": component, "incoming_bytes": None, "incoming_events": None}
+        for metric, field in (("IncomingBytes", "incoming_bytes"), ("IncomingLogEvents", "incoming_events")):
+            try:
+                response = cw.get_metric_statistics(
+                    Namespace="AWS/Logs", MetricName=metric,
+                    Dimensions=[{"Name": "LogGroupName", "Value": "/ecs/" + PREFIX + "/" + component}],
+                    StartTime=start, EndTime=end, Period=period, Statistics=["Sum"])
+                values = [number(p.get("Sum")) for p in response.get("Datapoints", [])
+                          if p.get("Timestamp") == start]
+                if len(values) == 1 and values[0] is not None and values[0] >= 0:
+                    row[field] = values[0]
+            except Exception:
+                # Missing permissions, no traffic and delayed data remain unknown.
+                pass
+        result.append(row)
+    return {"start": start.isoformat(), "end": end.isoformat(), "groups": result}
+
+
+def emit_report(report):
+    """Fail closed if a complete aggregate cannot fit in one CloudWatch event."""
+    encoded = json.dumps(report, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    if len(encoded.encode("utf-8")) > 200_000:
+        print(json.dumps({"event": "nova_finops_report_unavailable", "reason": "size_limit"}), flush=True)
+        return False
+    print(encoded, flush=True)
+    return True
+
 
 def price_products(client, service_code, attributes):
     filters = [{"Type":"TERM_MATCH","Field":k,"Value":str(v)}
@@ -548,6 +625,7 @@ def cycle(api,state,now):
         metrics["nova.finops.billing_project_ok"]=int("nova.d28.cost_month_usd" in metrics)
         if "nova.d28.cost_month_usd" in metrics:
             metrics["nova.d01.cost_month_usd"]=metrics["nova.d28.cost_month_usd"]
+        emit_report(billing_report(account_rows, account_days, project_rows, project_days, now, metrics))
         print(json.dumps({"event":"nova_finops_billing_refresh",
                           "account_groups":len(account_rows),
                           "project_groups":len(project_rows),
@@ -598,6 +676,23 @@ def cycle(api,state,now):
         except Exception as exc:
             print("NOVA FinOps capacity analysis unavailable: "+type(exc).__name__,flush=True)
 
+    # Export separate operational observations; never add estimates to billed totals.
+    if "cloudwatch" in api:
+        observed_logs = log_usage(api["cloudwatch"], now)
+        emit_report({
+            "event": "nova_finops_operational_report", "version": 1,
+            "timestamp": clock, "currency": "USD",
+            "logs": observed_logs,
+            "pricing_timestamp": state["pricing_at"] or None,
+            "rates": {k: v for k, v in rates.items() if not k.startswith("rds_")},
+            "rds_rates": [{"component": label, "usd_per_hour": rates.get("rds_" + ident)}
+                          for label, ident in (("application", APP_DB), ("monitoring", MONITORING_DB))],
+            "ecs": [{"component": label,
+                     "running": (usage.get("services", {}).get(PREFIX + "-" + label) or {}).get("runningCount"),
+                     "desired": (usage.get("services", {}).get(PREFIX + "-" + label) or {}).get("desiredCount")}
+                    for label in ("frontend", "backend", "monitoring")],
+            "metrics": {k: v for k, v in metrics.items() if k.startswith(("nova.d29.", "nova.d30."))},
+        })
     rows=metric_rows(metrics,clock)
     if rows:
         send_zabbix(rows)
