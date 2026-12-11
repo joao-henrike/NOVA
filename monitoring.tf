@@ -1088,7 +1088,6 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
         { name = "MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64", value = base64gzip(file("${path.module}/monitoring/bootstrap.py")) },
         { name = "NOVA_COLLECTOR_SCRIPT_B64", value = base64gzip(file("${path.module}/monitoring/collector.py")) },
-        { name = "NOVA_ZABBIX_CATALOG_B64", value = base64gzip(jsonencode(local.nova_zabbix_catalog)) },
         { name = "NOVA_RESOURCE_VARS", value = jsonencode(local.nova_zabbix_resource_vars) },
         { name = "NOVA_DASHBOARD_BUCKET", value = aws_s3_bucket.monitoring_assets.id },
         { name = "NOVA_DASHBOARD_SHA256", value = aws_s3_object.monitoring_dashboards.source_hash },

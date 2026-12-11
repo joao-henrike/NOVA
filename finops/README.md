@@ -263,3 +263,6 @@ Financial aggregates are never emitted to CloudWatch Logs; only status and count
 
 ## CloudWatch coverage diagnostics
 Each collector cycle now emits a separate coverage-detail event with missing/stale contract keys, namespace, metric name, statistic and period. It contains no dimension values, sample values or resource identifiers. The read-only audit prints these identities only when the detail timestamp matches the coverage summary. Missing does not imply a failure or zero: sparse event metrics, delay and unsupported dimensions must be distinguished with live evidence. The healthcheck uses current-task bootstrap evidence and a recent acknowledged collector cycle rather than inspecting a single historical log page.
+
+## ECS task definition size protection
+The monolithic monitoring collector no longer embeds the derived dashboard catalog in the ECS environment. It downloads the existing private SHA-256-verified dashboard bundle and derives the same query inventory at startup. The split candidate retains its legacy embedded catalog fallback. The deploy script checks the rendered monitoring container-definition size before exact plan approval, with a conservative 60,000-byte limit below ECS's 65,536-byte maximum. Unknown or oversized payloads fail closed. No additional bucket or IAM access is needed for this change.
