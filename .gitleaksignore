@@ -52,3 +52,5 @@
 35aa6eb36db766c51056f9935dc843603fcaebe3:monitoring/tls_materialize.py:private-key:53
 35aa6eb36db766c51056f9935dc843603fcaebe3:monitoring/tls_materialize.py:private-key:55
 35aa6eb36db766c51056f9935dc843603fcaebe3:monitoring/tls_materialize.py:private-key:66
+# Reviewed false positive: public Zabbix item identifier, not an API credential.
+5021a4032e010bbdad62599888073d8c93b78679:monitoring/collector.py:generic-api-key:145

@@ -13,7 +13,7 @@ jq -e '(.errored != true) and (.complete != false) and
   { echo "Invalid Terraform plan JSON." >&2; exit 1; }
 allowed='^aws_(ecs_task_definition\.(frontend|backend|db_bootstrap|db_migration|monitoring)|ecs_service\.(frontend|backend|monitoring)|appautoscaling_target\.(frontend|backend)|iam_role\.(ecs_backend_execution|ecs_migration_execution|ecs_db_bootstrap_execution)|iam_role_policy\.(ecs_execution|ecs_backend_execution|ecs_migration_execution|ecs_db_bootstrap_execution|ecs_monitoring_execution|ecs_monitoring_metrics)|security_group\.database_tasks|vpc_security_group_egress_rule\.(frontend_ecr_https|database_tasks_https|database_tasks_to_rds)|vpc_security_group_ingress_rule\.rds_from_database_tasks|cloudwatch_log_group\.(frontend|backend|db_bootstrap|db_migration|monitoring))$'
 task_def='^aws_ecs_task_definition\.(frontend|backend|db_bootstrap|db_migration|monitoring)$'
-monitoring_create='^(terraform_data\.grafana_storage_keys|aws_s3_(bucket|bucket_public_access_block|bucket_server_side_encryption_configuration|bucket_versioning|bucket_lifecycle_configuration)\.monitoring_assets|aws_s3_object\.monitoring_dashboards|aws_kms_key\.(monitoring_assets|monitoring_task_events)|aws_cloudwatch_log_group\.monitoring_task_events|aws_cloudwatch_(event_rule|event_target)\.monitoring_task_stopped|aws_cloudwatch_log_resource_policy\.monitoring_task_events|aws_cloudwatch_metric_alarm\.(grafana_no_healthy_target|monitoring_alb_503)\[0\])$'
+monitoring_create='^(aws_sns_topic\.frontend_alerts|aws_sns_topic_policy\.frontend_alerts|aws_cloudwatch_metric_alarm\.frontend_no_healthy_targets\[0\]|terraform_data\.grafana_storage_keys|aws_s3_(bucket|bucket_public_access_block|bucket_server_side_encryption_configuration|bucket_versioning|bucket_lifecycle_configuration)\.monitoring_assets|aws_s3_object\.monitoring_dashboards|aws_kms_key\.(monitoring_assets|monitoring_task_events)|aws_cloudwatch_log_group\.monitoring_task_events|aws_cloudwatch_(event_rule|event_target)\.monitoring_task_stopped|aws_cloudwatch_log_resource_policy\.monitoring_task_events|aws_cloudwatch_metric_alarm\.(grafana_no_healthy_target|monitoring_alb_503)\[0\])$'
 monitoring_update='^aws_(s3_object\.monitoring_dashboards|cloudwatch_metric_alarm\.(grafana_no_healthy_target|monitoring_alb_503)\[0\])$'
 retention_only() {
   jq -e 'any(.resource_changes[];
@@ -41,6 +41,10 @@ while IFS=$'\t' read -r address actions; do
   [[ -n "$address" ]] || continue
   if [[ "$address" =~ ^aws_cloudwatch_log_metric_filter\.monitoring_signals\[ || "$address" =~ ^aws_cloudwatch_metric_alarm\.(collector_heartbeat_missing|collector_cycle_failure|grafana_login_failures|collector_degraded_coverage)$ || "$address" == 'aws_lb_target_group.grafana[0]' ]]; then
     if ! python3 "$ROOT_DIR/scripts/check-monitoring-signal-plan.py" "$plan" "$address"; then
+      bad=1
+    fi
+  elif [[ "$address" == "aws_kms_key.monitoring_task_events" && "$actions" == "update" ]]; then
+    if ! python3 "$ROOT_DIR/scripts/check-frontend-alert-kms-plan.py" "$plan"; then
       bad=1
     fi
   elif [[ "$address" =~ $monitoring_create && "$actions" == "create" ]]; then
