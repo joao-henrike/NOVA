@@ -24,33 +24,48 @@ def aws(*args):
     return json.loads(response.stdout)
 
 
-def select_latest(events, kind):
-    reports = []
-    for row in events:
-        try:
-            report = json.loads(row["message"])
-            if (report["event"] == kind and report["version"] == 1
-                    and report["currency"] == "USD"
-                    and isinstance(report["timestamp"], int)):
-                reports.append(report)
-        except (ValueError, KeyError, TypeError):
-            continue
-    return max(reports, key=lambda r: r["timestamp"], default=None)
+def valid_report(report, kind):
+    return (isinstance(report, dict) and report.get("event") == kind
+            and report.get("version") == 1 and report.get("currency") == "USD"
+            and type(report.get("timestamp")) is int
+            and 0 <= dt.datetime.now(UTC).timestamp() - report["timestamp"] <= 172800)
 
 
 def fetch(account):
+    import tempfile
     if not re.fullmatch(r"\d{12}", account):
         raise ValueError("Informe o ID da conta AWS esperada.")
     if aws("sts", "get-caller-identity")["Account"] != account:
         raise ValueError("Conta AWS divergente. Exportação bloqueada.")
-    now = dt.datetime.now(UTC)
+    service = aws("ecs", "describe-services", "--cluster", "cloudstart-dev-cluster",
+                  "--services", "cloudstart-dev-monitoring")["services"][0]
+    env = aws("ecs", "describe-task-definition", "--task-definition", service["taskDefinition"],
+              "--query", "taskDefinition.containerDefinitions[?name=='finops-collector'].environment[] | [?name=='NOVA_FINOPS_REPORT_BUCKET' || name=='NOVA_FINOPS_REPORT_KMS_ARN']")
+    config = {v["name"]: v["value"] for v in env}
+    bucket = config["NOVA_FINOPS_REPORT_BUCKET"]
+    kms = config["NOVA_FINOPS_REPORT_KMS_ARN"]
+    if not bucket.startswith("cloudstart-dev-mon-") or not kms.startswith("arn:aws:kms:us-east-1:" + account + ":key/"):
+        raise ValueError("Destino de relatórios fora do escopo esperado.")
     reports = {}
-    for kind in EVENTS:
-        result = aws("logs", "filter-log-events", "--log-group-name", GROUP,
-                     "--start-time", str(int((now - dt.timedelta(hours=48)).timestamp() * 1000)),
-                     "--filter-pattern", '{ $.event = "' + kind + '" }')
-        reports[kind] = select_latest(result.get("events", []), kind)
-    return {"generated_at": now.isoformat(), "billing": reports[EVENTS[0]],
+    with tempfile.TemporaryDirectory(prefix="nova-finops-read-") as directory:
+        for kind, key in zip(EVENTS, ("finops/latest-billing.json", "finops/latest-operational.json")):
+            path = Path(directory) / "snapshot.json"
+            try:
+                meta = aws("s3api", "get-object", "--bucket", bucket, "--key", key,
+                           "--expected-bucket-owner", account, str(path))
+                if meta.get("ServerSideEncryption") != "aws:kms" or meta.get("SSEKMSKeyId") != kms:
+                    raise ValueError("Criptografia inesperada.")
+                if path.stat().st_size > 2_000_000:
+                    raise ValueError("Limite de tamanho.")
+                report = json.loads(path.read_text(encoding="utf-8"))
+                reports[kind] = report if valid_report(report, kind) else None
+            except subprocess.CalledProcessError as exc:
+                if not re.search(r"\((NoSuchKey|404|NotFound)\)", exc.stderr or ""):
+                    raise
+                reports[kind] = None
+            finally:
+                path.unlink(missing_ok=True)
+    return {"generated_at": dt.datetime.now(UTC).isoformat(), "billing": reports[EVENTS[0]],
             "operational": reports[EVENTS[1]], "currency": "USD"}
 
 

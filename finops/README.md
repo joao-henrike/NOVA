@@ -196,7 +196,7 @@ networking.
 
 The Pricing Calculator panel appears only when an existing estimate ID is
 configured and readable in the account. No estimate is created by the worker.
-The sidecar runs read-only with temporary ECS task credentials and cannot
+The sidecar reads AWS telemetry and writes only the two encrypted report snapshots with temporary ECS task credentials and cannot
 scale services, change task counts, write budgets, create monitors, or alter
 AWS resources.
 
@@ -210,7 +210,7 @@ The worker additionally mirrors tagged MTD project spend into the executive dash
 ## Private ECS cost report (HTML / spreadsheet / PDF)
 
 The ECS sidecar emits versioned billing and operational aggregates to its
-existing private FinOps CloudWatch log group. Billing includes all returned
+two fixed private SSE-KMS S3 objects in the existing monitoring assets bucket. Billing includes all returned
 Cost Explorer SERVICE × USAGE_TYPE groups, separate account and tagged NOVA
 scopes, and daily estimated flags. No raw application logs, account identifiers,
 credentials or task ARNs are included. Cost aggregates are sensitive business
@@ -221,12 +221,10 @@ ECS log groups, using the last aligned 15-minute window with a five-minute lag.
 No raw log messages are queried. IncomingBytes is not billed bytes; the
 CloudWatch service and usage-type amounts come from Cost Explorer. Public
 Price List rates and capacity estimates are separate from billed totals.
-Missing observations stay null, including sparse logs. The export fails
-explicitly if a complete report exceeds the event size limit.
+Missing observations stay null, including sparse logs. The snapshot fails explicitly if it exceeds the 2 MB limit.
 
 Use the AWS-authenticated report exporter (see next section). It does not
-expose an unauthenticated ECS/ALB endpoint. No new storage or IAM write
-permission is introduced.
+expose an unauthenticated ECS/ALB endpoint. No new bucket is introduced. The shared task role receives only PutObject for two exact object keys and KMS GenerateDataKey scoped to their S3 encryption contexts. No delete, list or broad read permission is added.
 
 
 ### Export using AWS CloudShell or an authorized workstation
@@ -234,8 +232,8 @@ permission is introduced.
 After deploying the ECS worker, run:
     python3 finops/ecs_report.py --account YOUR_AWS_ACCOUNT_ID --output ~/nova-finops-report
 
-The destination must not exist. The exporter reads the last 48 hours from
-the existing private log group and verifies the caller account. It uses the
+The destination must not exist. The exporter accepts snapshots no older than 48 hours from
+the existing encrypted snapshots and verifies caller account and encryption. It uses the
 AWS CLI, Python standard library and no external packages. Open report.html
 locally: filter tables, review source freshness and use "Exportar PDF /
 imprimir" to save a PDF via the browser. The bundle also includes a native
@@ -243,8 +241,7 @@ multi-sheet Excel XLSX, separate UTF-8 CSV tables and complete JSON. XLSX
 preserves numeric values; CSV protects formula-like source labels. No export
 contains raw log payloads or secrets. Download via the CloudShell file
 download interface; keep the reports private. Operator needs
-logs:FilterLogEvents on the FinOps log group and authenticated AWS access.
-The ECS worker remains read-only and no public report server is opened.
+ecs:DescribeServices, ecs:DescribeTaskDefinition, s3:GetObject on the exact snapshot keys and kms:Decrypt scoped to them. No public report server is opened.
 
 Billing totals and operational samples have independent timestamps and are
 not combined. The existing authenticated Grafana dashboards remain the live
@@ -261,3 +258,5 @@ Run from a trusted checkout after deployment, with the account configuration alr
     python3 scripts/nova-validar-tudo.py --account YOUR_AWS_ACCOUNT_ID --repo "$PWD"
 
 The audit verifies AWS account scope, remote state metadata, ECS, ALB, RDS, monitoring, current-task FinOps events, private temporary exports, SNS wiring, and offline repository contracts. It does not apply Terraform, change AWS resources, or transmit passwords. It writes a private nova-validacao-*.txt report in the operator's home directory; raw API responses and financial amounts are excluded. Exit 0 means no failed or skipped checks, 1 means failure, 2 means warnings or skipped checks. Use --skip-terraform to omit static provider validation. Authenticated Grafana/Zabbix UI, PDF rendering, and actual SNS delivery remain manual acceptance checks. AWS API calls can incur normal usage charges.
+
+Financial aggregates are never emitted to CloudWatch Logs; only status and counters remain. The existing private monitoring assets bucket is versioned; prior object versions expire after 30 days under its existing lifecycle. It is not a financial archive: intentional environment teardown can delete snapshots. The operator must preserve approved exports separately. No new AWS resources or broader guard exceptions are required for this change.

@@ -357,7 +357,7 @@ resource "aws_iam_role_policy" "ecs_monitoring_metrics" {
 }
 
 
-# The FinOps sidecar uses the task role's temporary credentials and read-only APIs.
+# The FinOps sidecar reads telemetry and writes only two private encrypted snapshots.
 # It cannot create budgets/estimates or change ECS capacity.
 # Only the AWS APIs without resource-level authorization keep Resource="*".
 # The read operations that support ARNs are bound to this account, NOVA ECS cluster,
@@ -384,6 +384,36 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           Effect   = "Allow"
           Action   = ["aws-portal:ViewBilling"]
           Resource = "*"
+        },
+        {
+          Sid    = "WriteOnlyPrivateFinOpsSnapshots"
+          Effect = "Allow"
+          Action = ["s3:PutObject"]
+          Resource = [
+            "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-billing.json",
+            "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-operational.json"
+          ]
+          Condition = {
+            StringEquals = {
+              "s3:x-amz-server-side-encryption"                   = "aws:kms"
+              "s3:x-amz-server-side-encryption-aws-kms-key-id"   = aws_kms_key.monitoring_assets.arn
+            }
+          }
+        },
+        {
+          Sid      = "EncryptOnlyPrivateFinOpsSnapshots"
+          Effect   = "Allow"
+          Action   = ["kms:GenerateDataKey"]
+          Resource = aws_kms_key.monitoring_assets.arn
+          Condition = {
+            StringEquals = {
+              "kms:ViaService" = "s3.${var.aws_region}.amazonaws.com"
+              "kms:EncryptionContext:aws:s3:arn" = [
+                "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-billing.json",
+                "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-operational.json"
+              ]
+            }
+          }
         },
         {
           Sid      = "ReadPublicOnDemandPriceList"
@@ -479,7 +509,7 @@ locals {
 
 resource "aws_s3_bucket" "monitoring_assets" {
   bucket_prefix = "${substr(local.name, 0, 22)}-mon-"
-  # This bucket contains only reproducible Git-managed dashboard JSON.
+  # Private dashboard assets and reconstructible encrypted FinOps snapshots.
   force_destroy = true
   tags          = merge(local.global_tags, { Component = "monitoring" })
 }
@@ -1042,7 +1072,7 @@ resource "aws_ecs_task_definition" "monitoring" {
 
       entryPoint = ["/bin/sh", "-ec"]
       command = [
-        "printf '%s' \"$MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64\" | base64 -d | gzip -dc > /tmp/bootstrap.py && (until python /tmp/bootstrap.py; do sleep 30; done) && rm -f /tmp/nova-monitoring-ready && printf '%s' \"$NOVA_COLLECTOR_SCRIPT_B64\" | base64 -d | gzip -dc > /tmp/nova_collector.py && exec python -u /tmp/nova_collector.py"
+        "printf '%s' \"$MONITOR_BOOTSTRAP_SCRIPT_GZIP_B64\" | base64 -d | gzip -dc > /tmp/bootstrap.py && (until python -u /tmp/bootstrap.py; do sleep 30; done) && rm -f /tmp/nova-monitoring-ready && printf '%s' \"$NOVA_COLLECTOR_SCRIPT_B64\" | base64 -d | gzip -dc > /tmp/nova_collector.py && exec python -u /tmp/nova_collector.py"
       ]
 
       logConfiguration = {
@@ -1105,7 +1135,7 @@ resource "aws_ecs_task_definition" "monitoring" {
       }
     },
     {
-      # Dedicated read-only FinOps worker. The Lambda Python base image ships
+      # FinOps reads AWS telemetry and writes two encrypted report objects only. The Lambda Python base image ships
       # boto3; ECS overrides its Lambda entrypoint and uses it as a Python runtime.
       name      = "finops-collector"
       image     = "public.ecr.aws/lambda/python:3.12"
@@ -1134,6 +1164,8 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
         { name = "NOVA_FINOPS_WORKER_GZIP_B64", value = base64gzip(file("${path.module}/finops/cluster_worker.py")) },
         { name = "NOVA_FINOPS_REGION", value = var.aws_region },
+        { name = "NOVA_FINOPS_REPORT_BUCKET", value = aws_s3_bucket.monitoring_assets.id },
+        { name = "NOVA_FINOPS_REPORT_KMS_ARN", value = aws_kms_key.monitoring_assets.arn },
         { name = "NOVA_FINOPS_ACCOUNT_ID", value = data.aws_caller_identity.current.account_id },
         { name = "NOVA_FINOPS_CLUSTER", value = aws_ecs_cluster.this.name },
         { name = "NOVA_FINOPS_PROJECT", value = var.project_name },

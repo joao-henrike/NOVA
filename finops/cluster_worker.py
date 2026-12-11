@@ -295,14 +295,26 @@ def log_usage(cw, now):
     return {"start": start.isoformat(), "end": end.isoformat(), "groups": result}
 
 
-def emit_report(report):
-    """Fail closed if a complete aggregate cannot fit in one CloudWatch event."""
-    encoded = json.dumps(report, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
-    if len(encoded.encode("utf-8")) > 200_000:
-        print(json.dumps({"event": "nova_finops_report_unavailable", "reason": "size_limit"}), flush=True)
+def persist_report(s3, report):
+    """Store private aggregates in two fixed SSE-KMS objects, never in logs."""
+    keys = {"nova_finops_billing_report": "finops/latest-billing.json",
+            "nova_finops_operational_report": "finops/latest-operational.json"}
+    try:
+        key = keys[report["event"]]
+        payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if len(payload) > 2_000_000:
+            raise ValueError("Report size limit")
+        s3.put_object(
+            Bucket=os.environ["NOVA_FINOPS_REPORT_BUCKET"], Key=key,
+            ExpectedBucketOwner=ACCOUNT, Body=payload,
+            ContentType="application/json", ServerSideEncryption="aws:kms",
+            SSEKMSKeyId=os.environ["NOVA_FINOPS_REPORT_KMS_ARN"],
+        )
+        return True
+    except Exception:
+        # No exception details, financial data, resource identifiers or raw payload.
+        print('{"event":"nova_finops_report_storage","status":"unavailable"}', flush=True)
         return False
-    print(encoded, flush=True)
-    return True
 
 
 def price_products(client, service_code, attributes):
@@ -585,6 +597,7 @@ def clients():
         read_timeout=40,
     )
     return {
+        "s3": boto3.client("s3", region_name=REGION, config=config),
         "ce": boto3.client("ce", region_name="us-east-1", config=config),
         "pricing": boto3.client("pricing", region_name="us-east-1", config=config),
         "calculator": boto3.client("bcm-pricing-calculator", region_name="us-east-1", config=config),
@@ -663,7 +676,8 @@ def cycle(api,state,now):
         metrics["nova.finops.billing_project_ok"]=int("nova.d28.cost_month_usd" in metrics)
         if "nova.d28.cost_month_usd" in metrics:
             metrics["nova.d01.cost_month_usd"]=metrics["nova.d28.cost_month_usd"]
-        emit_report(billing_report(account_rows, account_days, project_rows, project_days, now, metrics))
+        if "s3" in api:
+            persist_report(api["s3"], billing_report(account_rows, account_days, project_rows, project_days, now, metrics))
         print(json.dumps({"event":"nova_finops_billing_refresh",
                           "account_groups":len(account_rows),
                           "project_groups":len(project_rows),
@@ -715,7 +729,7 @@ def cycle(api,state,now):
             print("NOVA FinOps capacity analysis unavailable: "+type(exc).__name__,flush=True)
 
     # Export separate operational observations; never add estimates to billed totals.
-    if "cloudwatch" in api:
+    if "cloudwatch" in api and "s3" in api:
         observed_logs = log_usage(api["cloudwatch"], now)
         reference_rate = rates.get("logs_standard_first_tier_usd_per_gb")
         for log_group in observed_logs["groups"]:
@@ -725,7 +739,7 @@ def cycle(api,state,now):
                 volume / 1_000_000_000 * reference_rate
                 if volume is not None and reference_rate is not None else None
             )
-        emit_report({
+        persist_report(api["s3"], {
             "event": "nova_finops_operational_report", "version": 1,
             "timestamp": clock, "currency": "USD",
             "logs": observed_logs,

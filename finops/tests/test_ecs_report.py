@@ -72,10 +72,28 @@ class ECSReportTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 report.export(payload, path)
 
-    def test_latest_report_only_matches_schema(self):
-        events = [{"message": json.dumps({"event": report.EVENTS[0], "version": 1, "currency": "USD", "timestamp": t})} for t in (1, 3, 2)]
-        events.append({"message": "invalid"})
-        self.assertEqual(report.select_latest(events, report.EVENTS[0])["timestamp"], 3)
+    def test_report_schema_and_freshness(self):
+        timestamp = int(dt.datetime.now(dt.timezone.utc).timestamp())
+        payload = {"event": report.EVENTS[0], "version": 1, "currency": "USD", "timestamp": timestamp}
+        self.assertTrue(report.valid_report(payload, report.EVENTS[0]))
+        self.assertFalse(report.valid_report({**payload, "timestamp": 1}, report.EVENTS[0]))
+        self.assertFalse(report.valid_report(payload, report.EVENTS[1]))
+
+    def test_storage_is_encrypted_and_never_logs_payload(self):
+        from unittest.mock import Mock, patch
+        client = Mock()
+        payload = {"event": "nova_finops_billing_report", "account": {"total_usd": 12}}
+        with patch.dict(worker.os.environ, {"NOVA_FINOPS_REPORT_BUCKET": "example-bucket",
+                                           "NOVA_FINOPS_REPORT_KMS_ARN": "example-key"}), patch("builtins.print") as log:
+            self.assertTrue(worker.persist_report(client, payload))
+            log.assert_not_called()
+            args = client.put_object.call_args.kwargs
+            self.assertEqual(args["Key"], "finops/latest-billing.json")
+            self.assertEqual(args["ServerSideEncryption"], "aws:kms")
+            self.assertEqual(args["SSEKMSKeyId"], "example-key")
+            client.put_object.side_effect = RuntimeError("private financial payload")
+            self.assertFalse(worker.persist_report(client, payload))
+            self.assertNotIn("private financial payload", str(log.call_args))
 
 
 if __name__ == "__main__":

@@ -202,12 +202,22 @@ def main():
             row = latest(group, stream, 'nova_finops_cycle')
             ok = row and row.get('status') == 'ok' and row.get('ecs_samples_sent') is True and row.get('metrics_sent', 0) >= 2
             say('PASS' if ok else 'FAIL', 'FinOps coleta ECS', 'Amostras vCPU/GiB confirmadas no Zabbix' if ok else 'Sem confirmação recente de entrega')
-            bill = latest(group, stream, 'nova_finops_billing_report')
+            import importlib.util
+            if not (repo/'finops/ecs_report.py').is_file():
+                say('SKIP', 'FinOps relatórios', 'Exportador ausente no checkout')
+                return
+            spec = importlib.util.spec_from_file_location('nova_ecs_report', repo/'finops/ecs_report.py')
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            payload = module.fetch(args.account)
+            started = dt.datetime.fromisoformat(task['startedAt'].replace('Z', '+00:00')).timestamp()
+            def current(value):
+                return value if value and value['timestamp'] >= started and 0 <= time.time()-value['timestamp'] <= 7200 else None
+            bill, op = current(payload['billing']), current(payload['operational'])
             for key, label in [('account','Cost Explorer conta'), ('project','Cost Explorer tags NOVA')]:
                 scope = (bill or {}).get(key) or {}
                 ok = scope.get('available') is True and isinstance(scope.get('total_usd'), (int,float))
                 say('PASS' if ok else 'WARN', label, 'Dados presentes' if ok else 'Sem relatório válido / billing indisponível')
-            op = latest(group, stream, 'nova_finops_operational_report')
             groups = ((op or {}).get('logs') or {}).get('groups', [])
             known = sum(r.get('incoming_bytes') is not None for r in groups)
             say('PASS' if len(groups) == 6 and known == 6 else 'WARN', 'Ingestão de logs', f'Grupos={len(groups)}; com bytes conhecidos={known}; ausência não é zero')
