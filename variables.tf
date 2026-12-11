@@ -780,7 +780,7 @@ variable "finops_cost_anomaly_monitor_arn" {
 variable "finops_collection_interval_seconds" {
   description = "FinOps ECS operational sampling interval. Billing refresh remains hourly."
   type        = number
-  default     = 900
+  default     = 300
 
   validation {
     condition     = var.finops_collection_interval_seconds >= 300 && var.finops_collection_interval_seconds <= 3600 && floor(var.finops_collection_interval_seconds) == var.finops_collection_interval_seconds

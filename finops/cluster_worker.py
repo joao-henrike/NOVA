@@ -330,6 +330,30 @@ def persist_report(s3, report):
         return False
 
 
+def publish_live_report(s3, billing, operational, now):
+    """Publish only sanitized aggregates; renderer is verified by the ECS loader."""
+    try:
+        from ecs_report import render_live
+        payload = render_live({
+            "generated_at": now.isoformat(), "billing": billing,
+            "operational": operational, "currency": "USD",
+        }, INTERVAL).encode("utf-8")
+        if len(payload) > 4_000_000:
+            raise ValueError("Live report size limit")
+        s3.put_object(
+            Bucket=os.environ["NOVA_FINOPS_REPORT_BUCKET"], Key="finops/live-report.html",
+            ExpectedBucketOwner=ACCOUNT, Body=payload,
+            ContentType="text/html; charset=utf-8", ContentDisposition="inline",
+            CacheControl="private, no-store, max-age=0",
+            ServerSideEncryption="aws:kms", SSEKMSKeyId=os.environ["NOVA_FINOPS_REPORT_KMS_ARN"],
+        )
+        print('{"event":"nova_finops_live_report","status":"ok"}', flush=True)
+        return True
+    except Exception:
+        print('{"event":"nova_finops_live_report","status":"unavailable"}', flush=True)
+        return False
+
+
 def price_products(client, service_code, attributes):
     filters = [{"Type":"TERM_MATCH","Field":k,"Value":str(v)}
                for k,v in {"location":LOCATION,**attributes}.items()]
@@ -693,7 +717,8 @@ def cycle(api,state,now):
         if "nova.d28.cost_month_usd" in metrics:
             metrics["nova.d01.cost_month_usd"]=metrics["nova.d28.cost_month_usd"]
         if "s3" in api:
-            persist_report(api["s3"], billing_report(account_rows, account_days, project_rows, project_days, now, metrics))
+            state["live_billing"] = billing_report(account_rows, account_days, project_rows, project_days, now, metrics)
+            persist_report(api["s3"], state["live_billing"])
         print(json.dumps({"event":"nova_finops_billing_refresh",
                           "account_groups":len(account_rows),
                           "project_groups":len(project_rows),
@@ -755,7 +780,7 @@ def cycle(api,state,now):
                 volume / 1_000_000_000 * reference_rate
                 if volume is not None and reference_rate is not None else None
             )
-        persist_report(api["s3"], {
+        operational = {
             "event": "nova_finops_operational_report", "version": 1,
             "timestamp": clock, "currency": "USD",
             "logs": observed_logs,
@@ -768,7 +793,10 @@ def cycle(api,state,now):
                      "desired": (usage.get("services", {}).get(PREFIX + "-" + label) or {}).get("desiredCount")}
                     for label in ("frontend", "backend", "monitoring")],
             "metrics": {k: v for k, v in metrics.items() if k.startswith(("nova.d29.", "nova.d30."))},
-        })
+        }
+        persist_report(api["s3"], operational)
+        if os.getenv("NOVA_FINOPS_RENDERER_KEY"):
+            publish_live_report(api["s3"], state.get("live_billing"), operational, now)
     rows=metric_rows(metrics,clock)
     if rows:
         send_zabbix(rows)
