@@ -246,7 +246,7 @@
       "path": "dashboards/05-devops/25-github-actions.json",
       "category": "05-devops",
       "requirements": 18,
-      "panels": 12,
+      "panels": 14,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 6
@@ -256,7 +256,7 @@
       "path": "dashboards/05-devops/26-ecr.json",
       "category": "05-devops",
       "requirements": 12,
-      "panels": 10,
+      "panels": 12,
       "cloudwatch": 0,
       "zabbixExisting": 0,
       "zabbixPending": 5
@@ -266,7 +266,7 @@
       "path": "dashboards/05-devops/27-terraform-governance.json",
       "category": "05-devops",
       "requirements": 18,
-      "panels": 16,
+      "panels": 20,
       "cloudwatch": 4,
       "zabbixExisting": 0,
       "zabbixPending": 6
@@ -305,7 +305,7 @@
   "totals": {
     "dashboards": 30,
     "requirements": 506,
-    "panels": 906,
+    "panels": 914,
     "cloudwatch": 458,
     "zabbixExisting": 8,
     "zabbixPending": 135
