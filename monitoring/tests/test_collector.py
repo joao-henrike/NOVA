@@ -21,7 +21,9 @@ def catalog():
         panels = []
         for panel in d["panels"]:
             source = panel.get("datasource", {}).get("uid", "")
-            include_text = d["uid"] in FINOPS_DASHBOARDS and panel.get("type") == "text"
+            include_text = panel.get("type") == "text" and (
+                d["uid"] in FINOPS_DASHBOARDS or panel["title"].startswith("Seção | ")
+                or panel["title"] == "NOVA | Contexto e leitura")
             if source not in ("nova-cloudwatch", "nova-zabbix") and not include_text:
                 continue
             panels.append({
@@ -42,8 +44,9 @@ class CollectorTests(unittest.TestCase):
     def test_catalog(self):
         docs = catalog()
         self.assertEqual(len(docs), 30)
-        # 458 CloudWatch + 165 Zabbix-backed panels + 16 FinOps layout/requirements panels.
-        self.assertEqual(sum(len(d["panels"]) for d in docs), 641)
+        metric_count = sum(p["type"] != "text" for d in docs for p in d["panels"])
+        self.assertEqual(metric_count, 623)
+        self.assertGreater(sum(len(d["panels"]) for d in docs), 641)
         specs, items, live = collector.inventory(docs, {
             "project": "demo", "cluster": "demo-cluster",
         })
@@ -66,8 +69,16 @@ class CollectorTests(unittest.TestCase):
             if doc[0] not in FINOPS_DASHBOARDS:
                 # Preserve the established two-column live layout below the status banner.
                 self.assertEqual(dashboard["panels"][0]["type"], "text")
-                self.assertTrue(all(p["type"] == "timeseries" for p in metric_panels))
+                self.assertTrue(any(p["type"] == "stat" for p in metric_panels))
                 self.assertTrue(all(p["gridPos"]["y"] >= 4 for p in metric_panels))
+            panels = dashboard["panels"]
+            self.assertEqual(len({p["id"] for p in panels}), len(panels))
+            for i, p in enumerate(panels):
+                a = p["gridPos"]
+                for q in panels[i+1:]:
+                    b = q["gridPos"]
+                    self.assertFalse(a["x"] < b["x"]+b["w"] and b["x"] < a["x"]+a["w"]
+                                     and a["y"] < b["y"]+b["h"] and b["y"] < a["y"]+a["h"])
 
     def test_finops_dashboards_keep_professional_layout_and_requirement_sections(self):
         docs = {doc[0]: doc for doc in collector.inventory(

@@ -18,13 +18,20 @@ for d in manifest["dashboards"]:
     assert len({p["id"] for p in panels}) == len(panels)
     for i, p in enumerate(panels):
         a = p["gridPos"]
-        assert 0 <= a["x"] and a["x"] + a["w"] <= 24 and a["h"] > 0
+        assert all(isinstance(a[k], int) for k in ("x", "y", "w", "h"))
+        assert 0 <= a["x"] and a["x"] + a["w"] <= 24 and a["h"] > 0 and a["y"] >= 0
         for q in panels[i+1:]:
             b = q["gridPos"]
             assert not (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
         if p["type"] != "text":
             assert p["datasource"]["uid"] in {"nova-cloudwatch", "nova-zabbix"}
             assert p["targets"]
+            assert p["type"] in {"stat", "gauge", "timeseries"}
+            assert p["fieldConfig"]["defaults"].get("noValue")
+            if p["type"] == "timeseries":
+                assert p["fieldConfig"]["defaults"]["custom"]["spanNulls"] is False
+    assert data.get("links") and "nova-v2" in data["tags"]
+    assert any(p["type"] in {"stat", "gauge"} for p in panels)
     assert sum(p["title"].startswith("PENDENTE |") for p in panels) == d["zabbixPending"]
     assert sum(p.get("datasource", {}).get("uid") == "nova-cloudwatch" for p in panels) == d["cloudwatch"]
 assert len(contract["items"]) == manifest["totals"]["zabbixPending"]

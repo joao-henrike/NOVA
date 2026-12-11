@@ -220,3 +220,7 @@ from realized savings. Cost Anomaly Detection counts are read when an existing
 monitor ARN is configured; the worker never creates a monitor. Realized
 savings and shutdown-cost panels remain pending until NOVA has a trusted
 operational baseline and shutdown history.
+
+## Monitoring visual system v2 and collector telemetry
+
+The 30 original dashboards and 30 managed Zabbix Live views share a visual hierarchy with KPI cards, operational sections and navigation. The two bootstrap dashboards also use consistent missing-value and chart styling. Live dashboard layout is preserved instead of flattening it to two columns. Executive and Zabbix views expose actual fresh/missing/stale series, source errors, collection duration, sample volume and eligible-series freshness coverage (omitted when no series is eligible). Coverage is not an application SLO. Control metrics are sent after data metrics in acknowledged batches; external notification delivery and real AWS acceptance remain separate. No new cloud resources or write permissions are required.
