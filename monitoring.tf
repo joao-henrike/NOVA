@@ -379,6 +379,19 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           Action   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "billing:GetBillingViewData"]
           Resource = "arn:aws:billing::${data.aws_caller_identity.current.account_id}:billingview/primary"
         },
+        # CloudTrail confirms this account also evaluates the operation ARN.
+        {
+          Sid      = "ReadAccountCostExplorerUsage"
+          Effect   = "Allow"
+          Action   = ["ce:GetCostAndUsage"]
+          Resource = "arn:aws:ce:${var.aws_region}:${data.aws_caller_identity.current.account_id}:/GetCostAndUsage"
+        },
+        {
+          Sid      = "ReadAccountCostExplorerForecast"
+          Effect   = "Allow"
+          Action   = ["ce:GetCostForecast"]
+          Resource = "arn:aws:ce:${var.aws_region}:${data.aws_caller_identity.current.account_id}:/GetCostForecast"
+        },
         {
           Sid      = "RequiredBillingConsoleReadDependency"
           Effect   = "Allow"
