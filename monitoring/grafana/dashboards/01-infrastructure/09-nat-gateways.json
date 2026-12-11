@@ -1,15 +1,16 @@
 {
   "id": null,
   "uid": "nova-09-nat-gateways",
-  "title": "09 | AWS | NAT Gateways",
+  "title": "09 | NAT gateways",
   "tags": [
     "nova",
     "template",
-    "01-infrastructure"
+    "01-infrastructure",
+    "nova-v2"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "5m",
   "time": {
@@ -59,28 +60,55 @@
   "annotations": {
     "list": []
   },
-  "links": [],
+  "links": [
+    {
+      "title": "Navegação NOVA",
+      "type": "dashboards",
+      "tags": [
+        "nova"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "description": "NOVA dashboard template. Real query panels plus explicitly pending collector contracts and full requirements.",
   "panels": [
     {
-      "title": "Estado da integração",
+      "title": "NOVA | Contexto e leitura",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "**Template NOVA — 09**\n\nCloudWatch e Zabbix existentes: consultas reais quando há dimensões e dados. Painéis **PENDENTE** exigem criação e alimentação de itens conforme `collector-contract.json`; não representam dados coletados. Ausência de dados não equivale a zero. O catálogo ao final preserva o escopo completo."
+        "content": "## NAT gateways\nÚltima amostra no intervalo selecionado. Ausência de dados não equivale a zero. Indicadores não instrumentados permanecem identificados; consulte o catálogo para os requisitos completos."
       },
       "id": 1,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 5
+        "h": 4
+      }
+    },
+    {
+      "id": 42,
+      "type": "text",
+      "title": "Seção | Indicadores prioritários",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores prioritários**"
       }
     },
     {
       "title": "NAT A — ActiveConnectionCount",
       "description": "CloudWatch AWS/NATGateway / ActiveConnectionCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -89,24 +117,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -133,15 +164,15 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "NAT A — ConnectionAttemptCount",
       "description": "CloudWatch AWS/NATGateway / ConnectionAttemptCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -150,24 +181,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -193,16 +227,16 @@
       ],
       "id": 3,
       "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
-        "h": 8
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "NAT A — ConnectionEstablishedCount",
       "description": "CloudWatch AWS/NATGateway / ConnectionEstablishedCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -211,24 +245,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -254,16 +291,16 @@
       ],
       "id": 4,
       "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 12,
+        "y": 6,
+        "w": 6,
+        "h": 5
       }
     },
     {
       "title": "NAT A — ErrorPortAllocation",
       "description": "CloudWatch AWS/NATGateway / ErrorPortAllocation; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
+      "type": "stat",
       "datasource": {
         "type": "cloudwatch",
         "uid": "nova-cloudwatch"
@@ -272,24 +309,27 @@
         "defaults": {
           "unit": "short",
           "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
+          "values": false,
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": ""
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
       },
       "targets": [
         {
@@ -315,10 +355,25 @@
       ],
       "id": 5,
       "gridPos": {
-        "x": 12,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 43,
+      "type": "text",
+      "title": "Seção | Erros, riscos e saúde",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Erros, riscos e saúde**"
       }
     },
     {
@@ -334,13 +389,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -349,7 +414,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -377,861 +443,7 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 21,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — IdleTimeoutCount",
-      "description": "CloudWatch AWS/NATGateway / IdleTimeoutCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "IdleTimeoutCount",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 7,
-      "gridPos": {
-        "x": 12,
-        "y": 21,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — BytesInFromSource",
-      "description": "CloudWatch AWS/NATGateway / BytesInFromSource; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "BytesInFromSource",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 8,
-      "gridPos": {
-        "x": 0,
-        "y": 29,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — BytesOutToDestination",
-      "description": "CloudWatch AWS/NATGateway / BytesOutToDestination; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "BytesOutToDestination",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 9,
-      "gridPos": {
-        "x": 12,
-        "y": 29,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — BytesInFromDestination",
-      "description": "CloudWatch AWS/NATGateway / BytesInFromDestination; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "BytesInFromDestination",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 10,
-      "gridPos": {
-        "x": 0,
-        "y": 37,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — BytesOutToSource",
-      "description": "CloudWatch AWS/NATGateway / BytesOutToSource; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "BytesOutToSource",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 11,
-      "gridPos": {
-        "x": 12,
-        "y": 37,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — PacketsInFromSource",
-      "description": "CloudWatch AWS/NATGateway / PacketsInFromSource; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "PacketsInFromSource",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 12,
-      "gridPos": {
-        "x": 0,
-        "y": 45,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — PacketsOutToDestination",
-      "description": "CloudWatch AWS/NATGateway / PacketsOutToDestination; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "PacketsOutToDestination",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 13,
-      "gridPos": {
-        "x": 12,
-        "y": 45,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — PacketsInFromDestination",
-      "description": "CloudWatch AWS/NATGateway / PacketsInFromDestination; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "PacketsInFromDestination",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 14,
-      "gridPos": {
-        "x": 0,
-        "y": 53,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — PacketsOutToSource",
-      "description": "CloudWatch AWS/NATGateway / PacketsOutToSource; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "PacketsOutToSource",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 15,
-      "gridPos": {
-        "x": 12,
-        "y": 53,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — PeakBytesPerSecond",
-      "description": "CloudWatch AWS/NATGateway / PeakBytesPerSecond; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "PeakBytesPerSecond",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Maximum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 16,
-      "gridPos": {
-        "x": 0,
-        "y": 61,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT A — PeakPacketsPerSecond",
-      "description": "CloudWatch AWS/NATGateway / PeakPacketsPerSecond; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "pps",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "PeakPacketsPerSecond",
-          "dimensions": {
-            "NatGatewayId": "$nat_a"
-          },
-          "region": "$region",
-          "statistic": "Maximum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 17,
-      "gridPos": {
-        "x": 12,
-        "y": 61,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT B — ActiveConnectionCount",
-      "description": "CloudWatch AWS/NATGateway / ActiveConnectionCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "ActiveConnectionCount",
-          "dimensions": {
-            "NatGatewayId": "$nat_b"
-          },
-          "region": "$region",
-          "statistic": "Maximum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 18,
-      "gridPos": {
-        "x": 0,
-        "y": 69,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT B — ConnectionAttemptCount",
-      "description": "CloudWatch AWS/NATGateway / ConnectionAttemptCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "ConnectionAttemptCount",
-          "dimensions": {
-            "NatGatewayId": "$nat_b"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 19,
-      "gridPos": {
-        "x": 12,
-        "y": 69,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "NAT B — ConnectionEstablishedCount",
-      "description": "CloudWatch AWS/NATGateway / ConnectionEstablishedCount; dimensão e disponibilidade dependem do deploy real.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "cloudwatch",
-        "uid": "nova-cloudwatch"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "nova-cloudwatch"
-          },
-          "queryMode": "Metrics",
-          "metricQueryType": 0,
-          "metricEditorMode": 0,
-          "id": "m1",
-          "namespace": "AWS/NATGateway",
-          "metricName": "ConnectionEstablishedCount",
-          "dimensions": {
-            "NatGatewayId": "$nat_b"
-          },
-          "region": "$region",
-          "statistic": "Sum",
-          "period": "300",
-          "matchExact": true
-        }
-      ],
-      "id": 20,
-      "gridPos": {
-        "x": 0,
-        "y": 77,
+        "y": 13,
         "w": 12,
         "h": 8
       }
@@ -1249,13 +461,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1264,7 +486,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1292,7 +515,7 @@
       "id": 21,
       "gridPos": {
         "x": 12,
-        "y": 77,
+        "y": 13,
         "w": 12,
         "h": 8
       }
@@ -1310,13 +533,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1325,7 +558,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1353,14 +587,29 @@
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 21,
         "w": 12,
         "h": 8
       }
     },
     {
-      "title": "NAT B — IdleTimeoutCount",
-      "description": "CloudWatch AWS/NATGateway / IdleTimeoutCount; dimensão e disponibilidade dependem do deploy real.",
+      "id": 44,
+      "type": "text",
+      "title": "Seção | Demanda e tráfego",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Demanda e tráfego**"
+      }
+    },
+    {
+      "title": "NAT A — BytesInFromSource",
+      "description": "CloudWatch AWS/NATGateway / BytesInFromSource; dimensão e disponibilidade dependem do deploy real.",
       "type": "timeseries",
       "datasource": {
         "type": "cloudwatch",
@@ -1368,16 +617,26 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1386,7 +645,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1401,9 +661,9 @@
           "metricEditorMode": 0,
           "id": "m1",
           "namespace": "AWS/NATGateway",
-          "metricName": "IdleTimeoutCount",
+          "metricName": "BytesInFromSource",
           "dimensions": {
-            "NatGatewayId": "$nat_b"
+            "NatGatewayId": "$nat_a"
           },
           "region": "$region",
           "statistic": "Sum",
@@ -1411,10 +671,658 @@
           "matchExact": true
         }
       ],
-      "id": 23,
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — BytesOutToDestination",
+      "description": "CloudWatch AWS/NATGateway / BytesOutToDestination; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "BytesOutToDestination",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 85,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — BytesInFromDestination",
+      "description": "CloudWatch AWS/NATGateway / BytesInFromDestination; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "BytesInFromDestination",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — BytesOutToSource",
+      "description": "CloudWatch AWS/NATGateway / BytesOutToSource; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "BytesOutToSource",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 11,
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — PacketsInFromSource",
+      "description": "CloudWatch AWS/NATGateway / PacketsInFromSource; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "PacketsInFromSource",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — PacketsOutToDestination",
+      "description": "CloudWatch AWS/NATGateway / PacketsOutToDestination; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "PacketsOutToDestination",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 13,
+      "gridPos": {
+        "x": 12,
+        "y": 47,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — PacketsInFromDestination",
+      "description": "CloudWatch AWS/NATGateway / PacketsInFromDestination; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "PacketsInFromDestination",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 14,
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — PacketsOutToSource",
+      "description": "CloudWatch AWS/NATGateway / PacketsOutToSource; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "PacketsOutToSource",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 15,
+      "gridPos": {
+        "x": 12,
+        "y": 55,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — PeakBytesPerSecond",
+      "description": "CloudWatch AWS/NATGateway / PeakBytesPerSecond; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "PeakBytesPerSecond",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Maximum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 16,
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT A — PeakPacketsPerSecond",
+      "description": "CloudWatch AWS/NATGateway / PeakPacketsPerSecond; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "PeakPacketsPerSecond",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Maximum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 17,
+      "gridPos": {
+        "x": 12,
+        "y": 63,
         "w": 12,
         "h": 8
       }
@@ -1432,13 +1340,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1447,7 +1365,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1475,7 +1394,7 @@
       "id": 24,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 71,
         "w": 12,
         "h": 8
       }
@@ -1493,13 +1412,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1508,7 +1437,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1536,7 +1466,7 @@
       "id": 25,
       "gridPos": {
         "x": 12,
-        "y": 93,
+        "y": 71,
         "w": 12,
         "h": 8
       }
@@ -1554,13 +1484,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1569,7 +1509,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1597,7 +1538,7 @@
       "id": 26,
       "gridPos": {
         "x": 0,
-        "y": 101,
+        "y": 79,
         "w": 12,
         "h": 8
       }
@@ -1615,13 +1556,23 @@
           "unit": "bytes",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1630,7 +1581,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1658,7 +1610,7 @@
       "id": 27,
       "gridPos": {
         "x": 12,
-        "y": 101,
+        "y": 79,
         "w": 12,
         "h": 8
       }
@@ -1676,13 +1628,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1691,7 +1653,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1719,7 +1682,7 @@
       "id": 28,
       "gridPos": {
         "x": 0,
-        "y": 109,
+        "y": 87,
         "w": 12,
         "h": 8
       }
@@ -1737,13 +1700,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1752,7 +1725,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1780,7 +1754,7 @@
       "id": 29,
       "gridPos": {
         "x": 12,
-        "y": 109,
+        "y": 87,
         "w": 12,
         "h": 8
       }
@@ -1798,13 +1772,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1813,7 +1797,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1841,7 +1826,7 @@
       "id": 30,
       "gridPos": {
         "x": 0,
-        "y": 117,
+        "y": 95,
         "w": 12,
         "h": 8
       }
@@ -1859,13 +1844,23 @@
           "unit": "short",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1874,7 +1869,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1902,7 +1898,7 @@
       "id": 31,
       "gridPos": {
         "x": 12,
-        "y": 117,
+        "y": 95,
         "w": 12,
         "h": 8
       }
@@ -1920,13 +1916,23 @@
           "unit": "Bps",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1935,7 +1941,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -1963,7 +1970,7 @@
       "id": 32,
       "gridPos": {
         "x": 0,
-        "y": 125,
+        "y": 103,
         "w": 12,
         "h": 8
       }
@@ -1981,13 +1988,23 @@
           "unit": "pps",
           "noValue": "Sem dados",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "table",
           "placement": "bottom",
           "calcs": [
@@ -1996,7 +2013,8 @@
           ]
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2024,9 +2042,414 @@
       "id": 33,
       "gridPos": {
         "x": 12,
-        "y": 125,
+        "y": 103,
         "w": 12,
         "h": 8
+      }
+    },
+    {
+      "id": 45,
+      "type": "text",
+      "title": "Seção | Capacidade e saturação",
+      "gridPos": {
+        "x": 0,
+        "y": 111,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Capacidade e saturação**"
+      }
+    },
+    {
+      "title": "NAT B — ActiveConnectionCount",
+      "description": "CloudWatch AWS/NATGateway / ActiveConnectionCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "ActiveConnectionCount",
+          "dimensions": {
+            "NatGatewayId": "$nat_b"
+          },
+          "region": "$region",
+          "statistic": "Maximum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 113,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT B — ConnectionAttemptCount",
+      "description": "CloudWatch AWS/NATGateway / ConnectionAttemptCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "ConnectionAttemptCount",
+          "dimensions": {
+            "NatGatewayId": "$nat_b"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 19,
+      "gridPos": {
+        "x": 12,
+        "y": 113,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT B — ConnectionEstablishedCount",
+      "description": "CloudWatch AWS/NATGateway / ConnectionEstablishedCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "ConnectionEstablishedCount",
+          "dimensions": {
+            "NatGatewayId": "$nat_b"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 20,
+      "gridPos": {
+        "x": 0,
+        "y": 121,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 46,
+      "type": "text",
+      "title": "Seção | Estado e inventário",
+      "gridPos": {
+        "x": 0,
+        "y": 129,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Estado e inventário**"
+      }
+    },
+    {
+      "title": "NAT A — IdleTimeoutCount",
+      "description": "CloudWatch AWS/NATGateway / IdleTimeoutCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "IdleTimeoutCount",
+          "dimensions": {
+            "NatGatewayId": "$nat_a"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 131,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NAT B — IdleTimeoutCount",
+      "description": "CloudWatch AWS/NATGateway / IdleTimeoutCount; dimensão e disponibilidade dependem do deploy real.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "nova-cloudwatch"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "nova-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "id": "m1",
+          "namespace": "AWS/NATGateway",
+          "metricName": "IdleTimeoutCount",
+          "dimensions": {
+            "NatGatewayId": "$nat_b"
+          },
+          "region": "$region",
+          "statistic": "Sum",
+          "period": "300",
+          "matchExact": true
+        }
+      ],
+      "id": 23,
+      "gridPos": {
+        "x": 12,
+        "y": 131,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 47,
+      "type": "text",
+      "title": "Seção | Indicadores complementares",
+      "gridPos": {
+        "x": 0,
+        "y": 139,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Indicadores complementares**"
       }
     },
     {
@@ -2040,17 +2463,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2075,7 +2516,7 @@
       "id": 34,
       "gridPos": {
         "x": 0,
-        "y": 133,
+        "y": 141,
         "w": 12,
         "h": 8
       }
@@ -2091,17 +2532,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F2495C"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2126,7 +2585,7 @@
       "id": 35,
       "gridPos": {
         "x": 12,
-        "y": 133,
+        "y": 141,
         "w": 12,
         "h": 8
       }
@@ -2142,17 +2601,35 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "noValue": "Coleta pendente",
+          "noValue": "Não instrumentado",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
           }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
@@ -2177,7 +2654,7 @@
       "id": 36,
       "gridPos": {
         "x": 0,
-        "y": 141,
+        "y": 149,
         "w": 12,
         "h": 8
       }
@@ -2192,7 +2669,7 @@
       "id": 37,
       "gridPos": {
         "x": 0,
-        "y": 149,
+        "y": 157,
         "w": 24,
         "h": 4
       }
@@ -2207,7 +2684,7 @@
       "id": 38,
       "gridPos": {
         "x": 0,
-        "y": 153,
+        "y": 161,
         "w": 24,
         "h": 9
       }
@@ -2222,7 +2699,7 @@
       "id": 39,
       "gridPos": {
         "x": 0,
-        "y": 162,
+        "y": 170,
         "w": 24,
         "h": 9
       }
@@ -2237,7 +2714,7 @@
       "id": 40,
       "gridPos": {
         "x": 0,
-        "y": 171,
+        "y": 179,
         "w": 24,
         "h": 9
       }
@@ -2252,10 +2729,11 @@
       "id": 41,
       "gridPos": {
         "x": 0,
-        "y": 180,
+        "y": 188,
         "w": 24,
         "h": 9
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }
