@@ -180,6 +180,7 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(worker.unique_rate(Fake(), "AmazonEC2", {}, {"Hrs"}), 0.04)
 
     def test_lowercase_aws_price_units(self):
+        import json
         class Fake:
             def get_products(self, **kwargs):
                 return {"PriceList": [json.dumps({
