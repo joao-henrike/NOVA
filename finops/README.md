@@ -253,3 +253,11 @@ hosted authenticated web service. Further breakdown by resource ID requires
 CUR/Data Exports or separately reviewed resource-level billing telemetry.
 
 Billing also requests UsageQuantity alongside UnblendedCost, grouping by SERVICE and USAGE_TYPE in the same Cost Explorer calls. A quantity and effective USD/unit are shown only when all rows have a consistent known unit; no heterogeneous quantities are summed. Public Standard ingestion first-tier reference is resolved from a unique AWS Price List SKU; illustrative per-log-group ingestion is bytes / 1e9 times that reference, not the actual bill or contracted rate. Tiering, free allowances, log class, compression/billing units and storage/query charges can differ. No figure is added to billed totals. AWS references: https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html and https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_billing.html.
+
+## Post-deploy complete audit (CloudShell)
+
+Run from a trusted checkout after deployment, with the account configuration already generated:
+
+    python3 scripts/nova-validar-tudo.py --account YOUR_AWS_ACCOUNT_ID --repo "$PWD"
+
+The audit verifies AWS account scope, remote state metadata, ECS, ALB, RDS, monitoring, current-task FinOps events, private temporary exports, SNS wiring, and offline repository contracts. It does not apply Terraform, change AWS resources, or transmit passwords. It writes a private nova-validacao-*.txt report in the operator's home directory; raw API responses and financial amounts are excluded. Exit 0 means no failed or skipped checks, 1 means failure, 2 means warnings or skipped checks. Use --skip-terraform to omit static provider validation. Authenticated Grafana/Zabbix UI, PDF rendering, and actual SNS delivery remain manual acceptance checks. AWS API calls can incur normal usage charges.
