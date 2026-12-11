@@ -71,7 +71,7 @@ def read_cost_rows(client, start, end, filter_expression, billing_view_arn=None)
             "BillingViewArn": billing_view_arn or primary_billing_view_arn(ACCOUNT),
             "TimePeriod": {"Start": start.isoformat(), "End": end.isoformat()},
             "Granularity": "DAILY",
-            "Metrics": ["UnblendedCost"],
+            "Metrics": ["UnblendedCost", "UsageQuantity"],
             "GroupBy": [
                 {"Type": "DIMENSION", "Key": "SERVICE"},
                 {"Type": "DIMENSION", "Key": "USAGE_TYPE"},
@@ -87,10 +87,12 @@ def read_cost_rows(client, start, end, filter_expression, billing_view_arn=None)
             for group in period.get("Groups", []):
                 keys = group.get("Keys", [])
                 amount = number(group.get("Metrics", {}).get("UnblendedCost", {}).get("Amount"))
+                quantity = group.get("Metrics", {}).get("UsageQuantity", {})
                 if len(keys) == 2 and amount is not None:
                     rows.append({
                         "day": day, "service": str(keys[0]),
                         "usage": str(keys[1]), "amount": amount,
+                        "quantity": number(quantity.get("Amount")), "unit": quantity.get("Unit"),
                     })
         token = page.get("NextPageToken")
         if not token:
@@ -214,6 +216,15 @@ def summarize_costs(account_rows, account_days, project_rows, project_days, toda
     return metrics
 
 
+def usage_detail(service, kind, group):
+    usable = group["quantity_complete"] and len(group["units"]) == 1
+    quantity = group["quantity"] if usable else None
+    unit = next(iter(group["units"])) if usable else None
+    return {"service": service, "usage_type": kind, "usd": group["usd"],
+            "quantity": quantity, "unit": unit,
+            "effective_usd_per_unit": group["usd"] / quantity if quantity and quantity > 0 else None}
+
+
 def billing_report(account_rows, account_days, project_rows, project_days, now, metrics):
     """Explicit billing aggregates for private exports; no raw logs or identifiers."""
     def scope(rows, days, available):
@@ -225,15 +236,22 @@ def billing_report(account_rows, account_days, project_rows, project_days, now, 
                 day = row["day"].isoformat()
                 daily[day] = daily.get(day, 0.0) + row["amount"]
                 key = (row["service"], row["usage"])
-                usage[key] = usage.get(key, 0.0) + row["amount"]
+                group = usage.setdefault(key, {"usd": 0.0, "quantity": 0.0, "units": set(), "quantity_complete": True})
+                group["usd"] += row["amount"]
+                qty, unit = row.get("quantity"), row.get("unit")
+                if qty is None or not isinstance(unit, str) or not unit or unit.lower() in ("n/a", "none"):
+                    group["quantity_complete"] = False
+                else:
+                    group["quantity"] += qty
+                    group["units"].add(unit)
         return {
             "available": available,
             "total_usd": math.fsum(daily.values()) if available else None,
             "days": [{"date": day, "usd": value,
                       "estimated": days.get(as_date(day), True)}
                      for day, value in sorted(daily.items())],
-            "usage": [{"service": service, "usage_type": kind, "usd": cost}
-                      for (service, kind), cost in sorted(usage.items())],
+            "usage": [usage_detail(service, kind, group)
+                      for (service, kind), group in sorted(usage.items())],
         }
     return {
         "event": "nova_finops_billing_report", "version": 1,
@@ -325,6 +343,22 @@ def unique_rate(client, code, attributes, units):
             continue
     return next(iter(matches))[1] if len(matches) == 1 else None
 
+def first_tier_rate(client, code, attributes, units):
+    matches = set()
+    for product in price_products(client, code, attributes):
+        try:
+            sku = product["product"]["sku"]
+            for term in product["terms"]["OnDemand"].values():
+                for dim in term["priceDimensions"].values():
+                    amount = number(dim.get("pricePerUnit", {}).get("USD"))
+                    begin = number(dim.get("beginRange"))
+                    if begin == 0 and dim.get("unit") in units and amount is not None and amount >= 0:
+                        matches.add((sku, amount, dim.get("unit")))
+        except (KeyError, TypeError):
+            continue
+    return next(iter(matches))[1] if len(matches) == 1 else None
+
+
 def refresh_rates(pricing, rds_records, architectures):
     rates = {}
     for arch in sorted(set(architectures) or {"X86_64"}):
@@ -335,6 +369,10 @@ def refresh_rates(pricing, rds_records, architectures):
         rates["fargate_"+arch.lower()+"_gib"] = unique_rate(
             pricing,"AmazonECS",{"usagetype":prefix+"GB-Hours"},
             {"Hrs","Hours","Hour","GB-Hrs","GB-Hours"})
+    # Ingestion has volume tiers; expose the first public rate as a reference
+    # only when one exact SKU/first tier is confirmed. Do not treat it as billed.
+    rates["logs_standard_first_tier_usd_per_gb"] = first_tier_rate(
+        pricing, "AmazonCloudWatch", {"usagetype": "USE1-DataProcessing-Bytes"}, {"GB", "Gigabytes"})
     rates["nat_hour"] = unique_rate(pricing,"AmazonEC2",{"usagetype":"USE1-NatGateway-Hours"},{"Hrs","Hours","Hour"})
     rates["alb_hour"] = unique_rate(pricing,"AWSELB",
         {"usagetype":"USE1-LoadBalancerUsage","operation":"LoadBalancing:Application"},{"Hrs","Hours","Hour"})
@@ -679,6 +717,14 @@ def cycle(api,state,now):
     # Export separate operational observations; never add estimates to billed totals.
     if "cloudwatch" in api:
         observed_logs = log_usage(api["cloudwatch"], now)
+        reference_rate = rates.get("logs_standard_first_tier_usd_per_gb")
+        for log_group in observed_logs["groups"]:
+            volume = log_group["incoming_bytes"]
+            # Decimal GB is a stated scenario convention; actual AWS billing can differ.
+            log_group["illustrative_ingestion_usd"] = (
+                volume / 1_000_000_000 * reference_rate
+                if volume is not None and reference_rate is not None else None
+            )
         emit_report({
             "event": "nova_finops_operational_report", "version": 1,
             "timestamp": clock, "currency": "USD",

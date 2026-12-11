@@ -87,9 +87,9 @@ def tabular(report):
                    ["Coleta billing UTC", date_text(bill.get("timestamp")), "", "ECS"],
                    ["Coleta operacional UTC", date_text(op.get("timestamp")), "", "ECS"],
                    ["Atualização preços UTC", date_text(op.get("pricing_timestamp")), "", "AWS Price List"]],
-        "Custos por uso": [["Escopo", "Serviço AWS", "Usage type", "USD MTD"]],
+        "Custos por uso": [["Escopo", "Serviço AWS", "Usage type", "USD MTD", "Quantidade faturada", "Unidade", "USD efetivo/unidade"]],
         "Histórico diário": [["Escopo", "Data UTC", "USD", "Estimado pela AWS"]],
-        "Logs": [["Componente", "Bytes recebidos", "Eventos recebidos", "Início UTC", "Fim UTC"]],
+        "Logs": [["Componente", "Bytes recebidos", "Eventos recebidos", "Início UTC", "Fim UTC", "Simulação ingestão USD"]],
         "Preços oficiais": [["Tarifa", "Preço USD por unidade"]],
         "Métricas": [["Origem", "Métrica", "Valor"]],
         "ECS": [["Componente", "Running", "Desired"]],
@@ -97,12 +97,12 @@ def tabular(report):
     for scope in ("account", "project"):
         value = bill.get(scope) or {}
         for row in value.get("usage", []):
-            rows["Custos por uso"].append([scope, row["service"], row["usage_type"], row["usd"]])
+            rows["Custos por uso"].append([scope, row["service"], row["usage_type"], row["usd"], row.get("quantity"), row.get("unit"), row.get("effective_usd_per_unit")])
         for row in value.get("days", []):
             rows["Histórico diário"].append([scope, row["date"], row["usd"], str(row["estimated"])])
     logs = op.get("logs") or {}
     for row in logs.get("groups", []):
-        rows["Logs"].append([row["component"], row["incoming_bytes"], row["incoming_events"], logs.get("start"), logs.get("end")])
+        rows["Logs"].append([row["component"], row["incoming_bytes"], row["incoming_events"], logs.get("start"), logs.get("end"), row.get("illustrative_ingestion_usd")])
     for key, value in sorted((op.get("rates") or {}).items()):
         rows["Preços oficiais"].append([key, value])
     for row in op.get("rds_rates", []):
@@ -205,7 +205,7 @@ def render(report, tables):
 <section><h2>Distribuição NOVA por serviço</h2>{bars or "<p>Sem custos tagueados disponíveis.</p>"}</section>
 <label for="filter">Filtrar tabelas</label> <input id="filter" type="search" placeholder="Serviço, usage type, métrica...">
 {"".join(sections)}
-<footer><p>Fontes: AWS Cost Explorer, Price List, Pricing Calculator (opcional), ECS, CloudWatch Metrics. Logs: bytes/eventos recebidos, não bytes faturados. Arquivo confidencial; não publique.</p></footer>
+<footer><p>Fontes: AWS Cost Explorer, Price List, Pricing Calculator (opcional), ECS, CloudWatch Metrics. Logs: bytes/eventos recebidos, não bytes faturados. Simulação de ingestão usa primeira faixa pública Standard × GB decimal, sem descontos ou tier efetivo; não adicionar à fatura. USD efetivo/unidade é custo líquido do grupo dividido por quantidade de unidade única, não tarifa contratual. Arquivo confidencial; não publique.</p></footer>
 <script>document.getElementById('print').addEventListener('click',()=>window.print());document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q));}});</script></main></body></html>"""
 
 

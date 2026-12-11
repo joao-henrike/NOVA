@@ -251,3 +251,5 @@ not combined. The existing authenticated Grafana dashboards remain the live
 interface; the HTML report is an offline snapshot, not an independently
 hosted authenticated web service. Further breakdown by resource ID requires
 CUR/Data Exports or separately reviewed resource-level billing telemetry.
+
+Billing also requests UsageQuantity alongside UnblendedCost, grouping by SERVICE and USAGE_TYPE in the same Cost Explorer calls. A quantity and effective USD/unit are shown only when all rows have a consistent known unit; no heterogeneous quantities are summed. Public Standard ingestion first-tier reference is resolved from a unique AWS Price List SKU; illustrative per-log-group ingestion is bytes / 1e9 times that reference, not the actual bill or contracted rate. Tiering, free allowances, log class, compression/billing units and storage/query charges can differ. No figure is added to billed totals. AWS references: https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html and https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_billing.html.

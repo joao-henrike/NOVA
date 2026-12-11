@@ -31,6 +31,17 @@ class ECSReportTests(unittest.TestCase):
         self.assertIsNone(result["project"]["total_usd"])
         self.assertTrue(result["account"]["days"][0]["estimated"])
 
+    def test_usage_rate_requires_consistent_known_units(self):
+        now = dt.datetime(2026, 12, 11, tzinfo=dt.timezone.utc)
+        day = now.date()
+        rows = [{"day": day, "service": "Amazon CloudWatch", "usage": "DataProcessing-Bytes",
+                 "amount": 1, "quantity": 2, "unit": "GB"}]
+        result = worker.billing_report(rows, {day: False}, [], {}, now, {})
+        self.assertEqual(result["account"]["usage"][0]["effective_usd_per_unit"], 0.5)
+        rows.append({**rows[0], "unit": "Bytes"})
+        result = worker.billing_report(rows, {day: False}, [], {}, now, {})
+        self.assertIsNone(result["account"]["usage"][0]["quantity"])
+
     def test_log_missing_is_not_zero(self):
         class CW:
             def get_metric_statistics(self, **kwargs):
