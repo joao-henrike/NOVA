@@ -65,10 +65,7 @@ activate_service frontend
 activate_service backend
 
 echo "Waiting for the application and monitoring services to stabilize."
-aws ecs wait services-stable \
-  --cluster "$cluster" \
-  --services "$frontend_service" "$backend_service" "$monitoring_service" \
-  --region "$AWS_REGION"
+python3 "$(dirname "$0")/wait-ecs-stable.py" "$AWS_REGION" "$cluster" "$frontend_service" "$backend_service" "$monitoring_service"
 
 verify_service_task_definition() {
   local component="$1"

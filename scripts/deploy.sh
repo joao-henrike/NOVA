@@ -276,10 +276,7 @@ backend_service="$(terraform output -raw backend_ecs_service_name)"
 monitoring_service="$(terraform output -raw monitoring_ecs_service_name)"
 
 log "Waiting for ECS services to stabilize"
-aws ecs wait services-stable \
-  --cluster "$cluster" \
-  --services "$frontend_service" "$backend_service" "$monitoring_service" \
-  --region "$AWS_REGION"
+python3 "$ROOT_DIR/scripts/wait-ecs-stable.py" "$AWS_REGION" "$cluster" "$frontend_service" "$backend_service" "$monitoring_service"
 
 run_one_off_database_task() {
   local task_definition="$1"
