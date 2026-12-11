@@ -49,6 +49,16 @@ class MonitoringTaskDefinitionSizeTests(unittest.TestCase):
         self.assertGreater(len(specs), 100)
         self.assertEqual(len(docs), 30)
 
+    def test_finops_worker_is_externalized(self):
+        monitoring = (ROOT / "monitoring.tf").read_text()
+        self.assertNotIn('name = "NOVA_FINOPS_WORKER_GZIP_B64"', monitoring)
+        self.assertIn('filesha256("${path.module}/finops/cluster_worker.py")', monitoring)
+        self.assertIn('aws_s3_object.finops_worker.key', monitoring)
+        loader = (ROOT / "finops/worker_loader.py").read_text()
+        self.assertIn("hashlib.sha256(raw).hexdigest() != expected", loader)
+        self.assertIn("ExpectedBucketOwner", loader)
+        self.assertLess(len(loader.encode()), 2000)
+
     def test_plan_size_gate_rejects_unknown_and_oversize(self):
         spec = importlib.util.spec_from_file_location("task_size", ROOT / "scripts/check-monitoring-task-size.py")
         checker = importlib.util.module_from_spec(spec)
