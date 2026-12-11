@@ -45,7 +45,7 @@ class CollectorTests(unittest.TestCase):
         docs = catalog()
         self.assertEqual(len(docs), 30)
         metric_count = sum(p["type"] != "text" for d in docs for p in d["panels"])
-        self.assertEqual(metric_count, 623)
+        self.assertEqual(metric_count, 625)
         self.assertGreater(sum(len(d["panels"]) for d in docs), 641)
         specs, items, live = collector.inventory(docs, {
             "project": "demo", "cluster": "demo-cluster",
@@ -67,7 +67,7 @@ class CollectorTests(unittest.TestCase):
             else:
                 self.assertTrue(any(p.get("type") == "timeseries" for p in metric_panels))
             if doc[0] not in FINOPS_DASHBOARDS:
-                # Preserve the established two-column live layout below the status banner.
+                # Preserve the executive KPI layout and operational section hierarchy.
                 self.assertEqual(dashboard["panels"][0]["type"], "text")
                 self.assertTrue(any(p["type"] == "stat" for p in metric_panels))
                 self.assertTrue(all(p["gridPos"]["y"] >= 4 for p in metric_panels))

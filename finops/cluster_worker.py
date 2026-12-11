@@ -274,6 +274,8 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
     services, definitions, architectures = {}, {}, set()
     vcpu_hours = gib_hours = 0.0
     usage_by_architecture = {}
+    observed_tasks = []
+    complete_inventory = True
     for name in service_names:
         response = ecs.describe_services(cluster=cluster,services=[name])
         if response.get("failures") or len(response.get("services", [])) != 1:
@@ -295,6 +297,7 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
                 raise RuntimeError("ECS task pagination repeated a token")
             seen_tokens.add(token)
         arns = list(dict.fromkeys(arns))
+        service_running = 0
         for pos in range(0,len(arns),100):
             response = ecs.describe_tasks(cluster=cluster,tasks=arns[pos:pos+100])
             if response.get("failures"):
@@ -302,13 +305,15 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
             for task in response.get("tasks", []):
                 if task.get("lastStatus") != "RUNNING":
                     continue
+                observed_tasks.append(task)
+                service_running += 1
                 arn = task["taskDefinitionArn"]
                 if arn not in definitions:
                     definitions[arn] = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
                 definition = definitions[arn]
                 cpu, memory = number(definition.get("cpu")), number(definition.get("memory"))
                 if cpu is None or memory is None:
-                    continue
+                    raise RuntimeError("ECS task resource allocation missing")
                 arch = definition.get("runtimePlatform",{}).get("cpuArchitecture","X86_64")
                 architectures.add(arch)
                 started = task.get("startedAt")
@@ -322,9 +327,23 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
                 )
                 arch_usage["vcpu_hours"] += task_vcpu_hours
                 arch_usage["gib_hours"] += task_gib_hours
+        if number(service.get("runningCount")) != service_running:
+            complete_inventory = False
+    operational = {}
+    if complete_inventory and all(t.get("healthStatus") in ("HEALTHY", "UNHEALTHY") for t in observed_tasks):
+        operational["nova.d03.healthy_tasks"] = sum(t["healthStatus"] == "HEALTHY" for t in observed_tasks)
+    if complete_inventory and observed_tasks:
+        starts = [(t["startedAt"]-t["createdAt"]).total_seconds()
+                  for t in observed_tasks if t.get("startedAt") and t.get("createdAt")]
+        if len(starts) == len(observed_tasks) and all(v >= 0 for v in starts):
+            operational["nova.d03.task_start_seconds"] = statistics.fmean(starts)
+    deployments = [s.get("deployments") for s in services.values()]
+    if deployments and all(ds and all(d.get("rolloutState") in ("COMPLETED", "IN_PROGRESS", "FAILED")
+                                      for d in ds) for ds in deployments):
+        operational["nova.d03.deployment_failures"] = sum(d["rolloutState"] == "FAILED" for ds in deployments for d in ds)
     return {"services":services,"definitions":definitions,"architectures":architectures,
             "vcpu_hours":vcpu_hours,"gib_hours":gib_hours,
-            "usage_by_architecture":usage_by_architecture}
+            "usage_by_architecture":usage_by_architecture,"operational":operational}
 
 
 def fargate_cycle_cost(usage_by_architecture, rates):
@@ -399,9 +418,17 @@ def metric_rows(metrics, clock):
     rows = []
     for key,value in metrics.items():
         amount = number(value)
-        match = re.fullmatch(r"nova\.d(28|29|30)\.([a-z0-9_]+)",key)
-        if amount is not None and match:
-            rows.append({"host":"NOVA-D"+match.group(1),"key":key,"value":str(amount),"clock":int(clock)})
+        match = re.fullmatch(r"nova\.d(01|03|28|29|30)\.([a-z0-9_]+)",key)
+        cross_dashboard = {"nova.d01.cost_month_usd", "nova.d03.healthy_tasks",
+                           "nova.d03.deployment_failures", "nova.d03.task_start_seconds"}
+        control = {"nova.finops.ecs_ok", "nova.finops.billing_account_ok", "nova.finops.billing_project_ok"}
+        host = None
+        if key in control:
+            host = "NOVA-Collector"
+        elif match and (match.group(1) in ("28", "29", "30") or key in cross_dashboard):
+            host = "NOVA-D"+match.group(1)
+        if amount is not None and host:
+            rows.append({"host":host,"key":key,"value":str(amount),"clock":int(clock)})
     return rows
 
 def recv_exact(sock,length):
@@ -461,8 +488,11 @@ def cycle(api,state,now):
         usage=collect_ecs_usage(api["ecs"],CLUSTER,SERVICES,now)
         metrics["nova.d29.fargate_vcpu_hours"]=usage["vcpu_hours"]
         metrics["nova.d29.fargate_gib_hours"]=usage["gib_hours"]
+        metrics.update(usage.get("operational", {}))
         state["usage"]=usage
+        metrics["nova.finops.ecs_ok"]=1
     except Exception as exc:
+        metrics["nova.finops.ecs_ok"]=0
         print("NOVA FinOps ECS unavailable: "+type(exc).__name__,flush=True)
 
     if clock-state["billing_at"]>=BILLING_INTERVAL:
@@ -510,6 +540,10 @@ def cycle(api,state,now):
                 )
             except Exception as exc:
                 print("NOVA FinOps anomaly query unavailable: "+type(exc).__name__,flush=True)
+        metrics["nova.finops.billing_account_ok"]=int(bool(account_days))
+        metrics["nova.finops.billing_project_ok"]=int(bool(project_rows))
+        if "nova.d28.cost_month_usd" in metrics:
+            metrics["nova.d01.cost_month_usd"]=metrics["nova.d28.cost_month_usd"]
         print(json.dumps({"event":"nova_finops_billing_refresh",
                           "account_groups":len(account_rows),
                           "project_groups":len(project_rows),

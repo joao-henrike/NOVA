@@ -271,7 +271,7 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
             def __init__(self):
                 self.requests = []
             def describe_services(self, **kwargs):
-                return {"services": [{"runningCount": 2}]}
+                return {"services": [{"runningCount": 2, "deployments": [{"rolloutState": "COMPLETED"}]}]}
             def list_tasks(self, **kwargs):
                 self.requests.append(kwargs)
                 if "nextToken" not in kwargs:
@@ -280,6 +280,8 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
             def describe_tasks(self, **kwargs):
                 return {"tasks": [dict(taskDefinitionArn="definition",
                     lastStatus="PENDING" if arn == "pending" else "RUNNING",
+                    healthStatus="HEALTHY",
+                    createdAt=now-dt.timedelta(seconds=worker.INTERVAL+10),
                     startedAt=now-dt.timedelta(seconds=worker.INTERVAL))
                     for arn in kwargs["tasks"]]}
             def describe_task_definition(self, **kwargs):
@@ -289,6 +291,9 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(ecs.requests[1]["nextToken"], "next")
         self.assertAlmostEqual(usage["vcpu_hours"], 2 * worker.INTERVAL / 3600)
         self.assertAlmostEqual(usage["gib_hours"], 4 * worker.INTERVAL / 3600)
+        self.assertEqual(usage["operational"]["nova.d03.healthy_tasks"], 2)
+        self.assertEqual(usage["operational"]["nova.d03.task_start_seconds"], 10)
+        self.assertEqual(usage["operational"]["nova.d03.deployment_failures"], 0)
 
     def test_failed_ecs_refresh_does_not_republish_stale_usage(self):
         from unittest.mock import patch
@@ -309,6 +314,17 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         event = json.loads(log.call_args.args[0])
         self.assertFalse(event["ecs_samples_sent"])
         self.assertEqual(event["status"], "partial")
+
+    def test_cross_dashboard_and_control_metrics_are_explicitly_allowed(self):
+        rows = worker.metric_rows({"nova.d01.cost_month_usd": 12,
+                                   "nova.d03.healthy_tasks": 2,
+                                   "nova.d03.unapproved": 1,
+                                   "nova.finops.ecs_ok": 1,
+                                   "nova.finops.unapproved": 1}, 100)
+        self.assertEqual([(r["host"], r["key"]) for r in rows], [
+            ("NOVA-D01", "nova.d01.cost_month_usd"),
+            ("NOVA-D03", "nova.d03.healthy_tasks"),
+            ("NOVA-Collector", "nova.finops.ecs_ok")])
 
     def test_calculator_is_read_only_and_capacity_changes_are_not_called(self):
         from pathlib import Path

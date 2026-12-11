@@ -33,7 +33,8 @@ DS = {"type": "alexanderzobnin-zabbix-datasource", "uid": "nova-zabbix"}
 # Only these contracts have an implemented collector. Never publish zero for
 # a missing source, unavailable measurement or an unimplemented contract.
 IMPLEMENTED = {
-    "nova.d01.active_incidents", "nova.d01.last_collection_age",
+    "nova.d01.active_incidents", "nova.d01.last_collection_age", "nova.d01.cost_month_usd",
+    "nova.d03.healthy_tasks", "nova.d03.deployment_failures", "nova.d03.task_start_seconds",
     "nova.d06.external_http_status", "nova.d06.external_http_latency_seconds",
     "nova.d07.registered_targets", "nova.d07.draining_targets",
     "nova.d08.subnet_free_ips", "nova.d08.subnet_ip_utilization_pct",
@@ -141,6 +142,14 @@ def inventory(catalog, variables):
                 items[(host, key)] = (name, unit)
                 target = ztarget(GROUP, host, name)
                 title = title.removeprefix("PENDENTE | ")
+                if key == "nova.d01.cost_month_usd":
+                    title = "Custo NOVA no mês (tags, USD)"
+                if key == "nova.d03.healthy_tasks":
+                    title = "Tarefas com saúde confirmada (ECS)"
+                if key == "nova.d03.deployment_failures":
+                    title = "Deployments atuais com rollout FAILED"
+                if key == "nova.d03.task_start_seconds":
+                    title = "Tempo médio de início das tarefas atuais"
                 if key == "nova.d21.snapshot_count":
                     title += " (automated RDS snapshots only)"
                 if key == "nova.d08.subnet_free_ips":
@@ -173,6 +182,8 @@ def inventory(catalog, variables):
                       ("source.errors", "short"), ("cycle.duration_seconds", "s"),
                       ("samples.sent", "short"), ("cloudwatch.coverage_pct", "percent")):
         items[(CONTROL, "nova.collector." + key)] = ("NOVA collector " + key, unit)
+    for key in ("ecs_ok", "billing_account_ok", "billing_project_ok"):
+        items[(CONTROL, "nova.finops."+key)] = ("NOVA FinOps "+key, "short")
     return specs, items, docs
 
 
@@ -509,6 +520,23 @@ def live_dashboard(doc, implemented):
                         "targets": [ztarget(GROUP, CONTROL, "NOVA collector "+key)],
                         "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
                                     "graphMode": "area", "colorMode": "value", "textMode": "value"}})
+    if uid.startswith(("nova-28-", "nova-30-")):
+        y = max((p["gridPos"]["y"] + p["gridPos"]["h"] for p in out), default=0)
+        out.append({"id": len(out)+1, "type": "text", "title": "Seção | Estado das fontes FinOps",
+                    "gridPos": {"x": 0, "y": y, "w": 24, "h": 2},
+                    "options": {"mode": "markdown", "content": "**Última tentativa por fonte** — billing é consultado a cada hora; sem tags ou permissão, o escopo pode estar indisponível."}})
+        for n, (key, label) in enumerate((("ecs_ok", "Inventário ECS"),
+                                           ("billing_account_ok", "Billing da conta"),
+                                           ("billing_project_ok", "Billing por tags"))):
+            out.append({"id": len(out)+1, "type": "stat", "title": label, "datasource": DS,
+                        "gridPos": {"x": n*8, "y": y+2, "w": 8, "h": 5},
+                        "fieldConfig": {"defaults": {"noValue": "Sem dados",
+                            "mappings": [{"type": "value", "options": {
+                                "0": {"text": "INDISPONÍVEL", "color": "red"},
+                                "1": {"text": "DISPONÍVEL", "color": "green"}}}]}, "overrides": []},
+                        "targets": [ztarget(GROUP, CONTROL, "NOVA FinOps "+key)],
+                        "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                                    "graphMode": "none", "colorMode": "value", "textMode": "value"}})
     return {
         "id": None, "uid": "zbx-" + uid, "title": title + " | Live",
         "schemaVersion": 39, "tags": ["nova", "nova-v2", "zabbix-live", "managed"],

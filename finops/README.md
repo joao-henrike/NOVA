@@ -203,3 +203,5 @@ AWS resources.
 ### Runtime acceptance
 
 The deployment gate requires a current-task CloudWatch event confirming both ECS usage samples were acknowledged by Zabbix, not merely a pricing-age or billing sample. Health checks report missing recent ECS samples as a warning. AWS billing availability, tag coverage and optional estimate/anomaly configuration are separate checks. Failed ECS inventory reads never reuse previous inventory under a new timestamp. The worker does not log account IDs or cluster names.
+
+The worker additionally mirrors tagged MTD project spend into the executive dashboard, and publishes current ECS task health/startup/rollout observations only when known. FinOps source status is sent to NOVA-Collector; account and tagged-billing availability are evaluated separately on each hourly refresh. No additional AWS API requests or write permissions are introduced.
