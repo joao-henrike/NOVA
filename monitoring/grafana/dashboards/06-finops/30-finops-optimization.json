@@ -199,6 +199,433 @@
       }
     },
     {
+      "id": 47,
+      "type": "text",
+      "title": "Seção | Oportunidades e limites da estimativa",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Oportunidades e limites da estimativa**"
+      }
+    },
+    {
+      "title": "Tarefas com capacidade ociosa candidata",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 idle_tasks"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 36,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "title": "Economia potencial mensal (USD) · estimada",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 estimated_savings_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 37,
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "title": "Monitoring · run-rate mensal (USD) · estimado",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 monitoring_cost_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 40,
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "title": "Idade dos preços públicos consultados (s)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "stat",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Sem dados",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 pricing_age_seconds"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 41,
+      "gridPos": {
+        "x": 18,
+        "y": 7,
+        "w": 6,
+        "h": 6
+      }
+    },
+    {
+      "id": 48,
+      "type": "text",
+      "title": "Seção | Histórico e indicadores complementares",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Histórico e indicadores complementares**"
+      }
+    },
+    {
+      "title": "PENDENTE | Economia realizada (baseline/histórico operacional)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Não instrumentado",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 realized_savings_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 38,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "PENDENTE | Custo de shutdown (histórico de operação)",
+      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
+        "uid": "nova-zabbix"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Não instrumentado",
+          "custom": {
+            "spanNulls": false,
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "mode": 0,
+          "group": {
+            "filter": "NOVA Extended"
+          },
+          "host": {
+            "filter": "NOVA-D30"
+          },
+          "item": {
+            "filter": "NOVA 30 shutdown_cost_usd"
+          },
+          "functions": [],
+          "options": {
+            "showDisabledItems": false
+          }
+        }
+      ],
+      "id": 39,
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 49,
+      "type": "text",
+      "title": "Seção | Telemetria operacional AWS",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Telemetria operacional AWS**"
+      }
+    },
+    {
       "title": "frontend — CPU",
       "description": "CloudWatch AWS/ECS / CPUUtilization; dimensão e disponibilidade dependem do deploy real.",
       "type": "timeseries",
@@ -268,7 +695,7 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 25,
         "w": 12,
         "h": 8
       }
@@ -343,7 +770,7 @@
       "id": 3,
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 25,
         "w": 12,
         "h": 8
       }
@@ -418,7 +845,7 @@
       "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 33,
         "w": 12,
         "h": 8
       }
@@ -493,7 +920,7 @@
       "id": 5,
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 33,
         "w": 12,
         "h": 8
       }
@@ -568,7 +995,7 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 41,
         "w": 12,
         "h": 8
       }
@@ -643,7 +1070,7 @@
       "id": 7,
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 41,
         "w": 12,
         "h": 8
       }
@@ -715,7 +1142,7 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 49,
         "w": 12,
         "h": 8
       }
@@ -787,7 +1214,7 @@
       "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 49,
         "w": 12,
         "h": 8
       }
@@ -859,7 +1286,7 @@
       "id": 10,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 57,
         "w": 12,
         "h": 8
       }
@@ -931,7 +1358,7 @@
       "id": 11,
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 57,
         "w": 12,
         "h": 8
       }
@@ -1003,7 +1430,7 @@
       "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 65,
         "w": 12,
         "h": 8
       }
@@ -1075,7 +1502,7 @@
       "id": 13,
       "gridPos": {
         "x": 12,
-        "y": 45,
+        "y": 65,
         "w": 12,
         "h": 8
       }
@@ -1147,7 +1574,7 @@
       "id": 14,
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 73,
         "w": 12,
         "h": 8
       }
@@ -1219,7 +1646,7 @@
       "id": 15,
       "gridPos": {
         "x": 12,
-        "y": 53,
+        "y": 73,
         "w": 12,
         "h": 8
       }
@@ -1293,7 +1720,7 @@
       "id": 16,
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 81,
         "w": 12,
         "h": 8
       }
@@ -1365,7 +1792,7 @@
       "id": 17,
       "gridPos": {
         "x": 12,
-        "y": 61,
+        "y": 81,
         "w": 12,
         "h": 8
       }
@@ -1437,7 +1864,7 @@
       "id": 18,
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 89,
         "w": 12,
         "h": 8
       }
@@ -1509,7 +1936,7 @@
       "id": 19,
       "gridPos": {
         "x": 12,
-        "y": 69,
+        "y": 89,
         "w": 12,
         "h": 8
       }
@@ -1581,7 +2008,7 @@
       "id": 20,
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 97,
         "w": 12,
         "h": 8
       }
@@ -1655,7 +2082,7 @@
       "id": 21,
       "gridPos": {
         "x": 12,
-        "y": 77,
+        "y": 97,
         "w": 12,
         "h": 8
       }
@@ -1727,7 +2154,7 @@
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 105,
         "w": 12,
         "h": 8
       }
@@ -1799,7 +2226,7 @@
       "id": 23,
       "gridPos": {
         "x": 12,
-        "y": 85,
+        "y": 105,
         "w": 12,
         "h": 8
       }
@@ -1871,7 +2298,7 @@
       "id": 24,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 113,
         "w": 12,
         "h": 8
       }
@@ -1943,7 +2370,7 @@
       "id": 25,
       "gridPos": {
         "x": 12,
-        "y": 93,
+        "y": 113,
         "w": 12,
         "h": 8
       }
@@ -2015,7 +2442,7 @@
       "id": 26,
       "gridPos": {
         "x": 0,
-        "y": 101,
+        "y": 121,
         "w": 12,
         "h": 8
       }
@@ -2087,7 +2514,7 @@
       "id": 27,
       "gridPos": {
         "x": 12,
-        "y": 101,
+        "y": 121,
         "w": 12,
         "h": 8
       }
@@ -2159,7 +2586,7 @@
       "id": 28,
       "gridPos": {
         "x": 0,
-        "y": 109,
+        "y": 129,
         "w": 12,
         "h": 8
       }
@@ -2231,7 +2658,7 @@
       "id": 29,
       "gridPos": {
         "x": 12,
-        "y": 109,
+        "y": 129,
         "w": 12,
         "h": 8
       }
@@ -2303,7 +2730,7 @@
       "id": 30,
       "gridPos": {
         "x": 0,
-        "y": 117,
+        "y": 137,
         "w": 12,
         "h": 8
       }
@@ -2375,7 +2802,7 @@
       "id": 31,
       "gridPos": {
         "x": 12,
-        "y": 117,
+        "y": 137,
         "w": 12,
         "h": 8
       }
@@ -2447,7 +2874,7 @@
       "id": 32,
       "gridPos": {
         "x": 0,
-        "y": 125,
+        "y": 145,
         "w": 12,
         "h": 8
       }
@@ -2519,7 +2946,7 @@
       "id": 33,
       "gridPos": {
         "x": 12,
-        "y": 125,
+        "y": 145,
         "w": 12,
         "h": 8
       }
@@ -2591,7 +3018,7 @@
       "id": 34,
       "gridPos": {
         "x": 0,
-        "y": 133,
+        "y": 153,
         "w": 12,
         "h": 8
       }
@@ -2663,421 +3090,7 @@
       "id": 35,
       "gridPos": {
         "x": 12,
-        "y": 133,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "Tarefas com capacidade ociosa candidata",
-      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false,
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 idle_tasks"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 36,
-      "gridPos": {
-        "x": 0,
-        "y": 141,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "Economia potencial mensal (USD) · estimada",
-      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false,
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 estimated_savings_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 37,
-      "gridPos": {
-        "x": 12,
-        "y": 141,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | Economia realizada (baseline/histórico operacional)",
-      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Não instrumentado",
-          "custom": {
-            "spanNulls": false,
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 realized_savings_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 38,
-      "gridPos": {
-        "x": 0,
-        "y": 149,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "PENDENTE | Custo de shutdown (histórico de operação)",
-      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Não instrumentado",
-          "custom": {
-            "spanNulls": false,
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 shutdown_cost_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 39,
-      "gridPos": {
-        "x": 12,
-        "y": 149,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "Monitoring · run-rate mensal (USD) · estimado",
-      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false,
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 monitoring_cost_usd"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 40,
-      "gridPos": {
-        "x": 0,
-        "y": 157,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "title": "Idade dos preços públicos consultados (s)",
-      "description": "Análise read-only; capacidade ociosa e economia são recomendações estimadas. Nenhum desiredCount ou autoscaling é alterado.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "alexanderzobnin-zabbix-datasource",
-        "uid": "nova-zabbix"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "Sem dados",
-          "custom": {
-            "spanNulls": false,
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "mode": 0,
-          "group": {
-            "filter": "NOVA Extended"
-          },
-          "host": {
-            "filter": "NOVA-D30"
-          },
-          "item": {
-            "filter": "NOVA 30 pricing_age_seconds"
-          },
-          "functions": [],
-          "options": {
-            "showDisabledItems": false
-          }
-        }
-      ],
-      "id": 41,
-      "gridPos": {
-        "x": 12,
-        "y": 157,
+        "y": 153,
         "w": 12,
         "h": 8
       }
@@ -3092,7 +3105,7 @@
       "id": 42,
       "gridPos": {
         "x": 0,
-        "y": 165,
+        "y": 161,
         "w": 24,
         "h": 4
       }
@@ -3107,7 +3120,7 @@
       "id": 43,
       "gridPos": {
         "x": 0,
-        "y": 169,
+        "y": 165,
         "w": 24,
         "h": 9
       }
@@ -3122,7 +3135,7 @@
       "id": 44,
       "gridPos": {
         "x": 0,
-        "y": 178,
+        "y": 174,
         "w": 24,
         "h": 9
       }
@@ -3137,7 +3150,7 @@
       "id": 45,
       "gridPos": {
         "x": 0,
-        "y": 187,
+        "y": 183,
         "w": 24,
         "h": 9
       }
@@ -3152,7 +3165,7 @@
       "id": 46,
       "gridPos": {
         "x": 0,
-        "y": 196,
+        "y": 192,
         "w": 24,
         "h": 9
       }
