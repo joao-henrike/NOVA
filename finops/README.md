@@ -266,3 +266,6 @@ Each collector cycle now emits a separate coverage-detail event with missing/sta
 
 ## ECS task definition size protection
 The monolithic monitoring collector no longer embeds the derived dashboard catalog in the ECS environment. It downloads the existing private SHA-256-verified dashboard bundle and derives the same query inventory at startup. The split candidate retains its legacy embedded catalog fallback. The deploy script checks the rendered monitoring container-definition size before exact plan approval, with a conservative 60,000-byte limit below ECS's 65,536-byte maximum. Unknown or oversized payloads fail closed. No additional bucket or IAM access is needed for this change.
+
+## Billing access and price units
+The collector uses the exact account primary billing view. Its task role includes `billing:GetBillingViewData` on that view alongside the two Cost Explorer read actions. Known AWS error codes are logged without raw messages or billing payloads. Price units are matched case-insensitively because AWS returns `hours` for Fargate. The audit includes both RDS rates in its denominator and lists missing rate keys. Project/Environment cost allocation tags must be activated by the account administrator; the runtime role does not activate or backfill tags. Historical backfill is an explicit account-wide billing action.

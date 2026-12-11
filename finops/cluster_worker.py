@@ -44,6 +44,19 @@ SENDER_HOST = os.getenv("NOVA_FINOPS_ZABBIX_SENDER", "127.0.0.1")
 LOCATION = "US East (N. Virginia)"
 UTC = dt.timezone.utc
 
+def safe_error_code(exc):
+    # Only allow known service error identifiers; never log messages, ARNs or payloads.
+    response = getattr(exc, "response", {})
+    code = response.get("Error", {}).get("Code", "") if isinstance(response, dict) else ""
+    if code in {"AccessDenied", "AccessDeniedException", "UnauthorizedOperation",
+                "ValidationException", "InvalidParameterException", "DataUnavailableException",
+                "BillingViewHealthStatusException", "ResourceNotFoundException",
+                "LimitExceededException", "ThrottlingException", "TooManyRequestsException",
+                "InternalError", "InternalServerException", "RequestLimitExceeded"}:
+        return code
+    return type(exc).__name__
+
+
 def as_date(value):
     return value.date() if isinstance(value, dt.datetime) else (
         value if isinstance(value, dt.date) else dt.date.fromisoformat(str(value))
@@ -339,6 +352,7 @@ def price_products(client, service_code, attributes):
     raise RuntimeError("Pricing result pagination limit")
 
 def unique_rate(client, code, attributes, units):
+    units = {unit.casefold() for unit in units}
     matches = set()
     for product in price_products(client, code, attributes):
         try:
@@ -347,7 +361,7 @@ def unique_rate(client, code, attributes, units):
                 for dim in term["priceDimensions"].values():
                     begin = str(dim.get("beginRange", "0"))
                     end = str(dim.get("endRange", "Inf")).lower()
-                    unit = str(dim.get("unit", ""))
+                    unit = str(dim.get("unit", "")).casefold()
                     amount = number(dim.get("pricePerUnit", {}).get("USD"))
                     if begin in ("0","0.0","0.000000") and end in ("inf","infinity") and unit in units and amount is not None and amount >= 0:
                         matches.add((sku, amount, unit))
@@ -356,6 +370,7 @@ def unique_rate(client, code, attributes, units):
     return next(iter(matches))[1] if len(matches) == 1 else None
 
 def first_tier_rate(client, code, attributes, units):
+    units = {unit.casefold() for unit in units}
     matches = set()
     for product in price_products(client, code, attributes):
         try:
@@ -364,8 +379,9 @@ def first_tier_rate(client, code, attributes, units):
                 for dim in term["priceDimensions"].values():
                     amount = number(dim.get("pricePerUnit", {}).get("USD"))
                     begin = number(dim.get("beginRange"))
-                    if begin == 0 and dim.get("unit") in units and amount is not None and amount >= 0:
-                        matches.add((sku, amount, dim.get("unit")))
+                    unit = str(dim.get("unit", "")).casefold()
+                    if begin == 0 and unit in units and amount is not None and amount >= 0:
+                        matches.add((sku, amount, unit))
         except (KeyError, TypeError):
             continue
     return next(iter(matches))[1] if len(matches) == 1 else None
@@ -641,12 +657,12 @@ def cycle(api,state,now):
             if account_days:
                 metrics["nova.d28.account_cost_month_usd"]=account_mtd
         except Exception as exc:
-            print("NOVA FinOps account billing unavailable: "+type(exc).__name__,flush=True)
+            print("NOVA FinOps account billing unavailable: "+safe_error_code(exc),flush=True)
         try:
             project_rows,project_days=read_cost_rows(api["ce"],start,end,project_filter(ACCOUNT))
             metrics.update(summarize_costs(account_rows,account_days,project_rows,project_days,today,BUDGET_USD))
         except Exception as exc:
-            print("NOVA FinOps tagged project billing unavailable: "+type(exc).__name__,flush=True)
+            print("NOVA FinOps tagged project billing unavailable: "+safe_error_code(exc),flush=True)
         if CALCULATOR_ID:
             try:
                 estimate=calculator_estimate(api['calculator'],CALCULATOR_ID)
@@ -664,7 +680,7 @@ def cycle(api,state,now):
                     api["ce"], ACCOUNT, account_actual_mtd, today
                 ))
             except Exception as exc:
-                print("NOVA FinOps account forecast unavailable: "+type(exc).__name__,flush=True)
+                print("NOVA FinOps account forecast unavailable: "+safe_error_code(exc),flush=True)
         if ANOMALY_MONITOR_ARN:
             try:
                 metrics["nova.d28.cost_anomalies"]=cost_anomaly_count(
@@ -700,7 +716,7 @@ def cycle(api,state,now):
                               "available_rates":sum(v is not None for v in state["rates"].values()),
                               "rate_count":len(state["rates"]),"timestamp":clock}),flush=True)
         except Exception as exc:
-            print("NOVA FinOps Pricing unavailable: "+type(exc).__name__,flush=True)
+            print("NOVA FinOps Pricing unavailable: "+safe_error_code(exc),flush=True)
 
     rates,usage=state.get("rates",{}),state.get("usage",{})
     if rates and usage:
