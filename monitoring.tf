@@ -417,12 +417,31 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
           }
         },
         {
+          Sid      = "ReadFinOpsRenderer"
+          Effect   = "Allow"
+          Action   = ["s3:GetObject"]
+          Resource = "${aws_s3_bucket.monitoring_assets.arn}/finops/renderer.py"
+        },
+        {
+          Sid      = "DecryptFinOpsRenderer"
+          Effect   = "Allow"
+          Action   = ["kms:Decrypt"]
+          Resource = aws_kms_key.monitoring_assets.arn
+          Condition = {
+            StringEquals = {
+              "kms:ViaService"                   = "s3.${var.aws_region}.amazonaws.com"
+              "kms:EncryptionContext:aws:s3:arn" = "${aws_s3_bucket.monitoring_assets.arn}/finops/renderer.py"
+            }
+          }
+        },
+        {
           Sid    = "WriteOnlyPrivateFinOpsSnapshots"
           Effect = "Allow"
           Action = ["s3:PutObject"]
           Resource = [
             "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-billing.json",
-            "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-operational.json"
+            "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-operational.json",
+            "${aws_s3_bucket.monitoring_assets.arn}/finops/live-report.html"
           ]
           Condition = {
             StringEquals = {
@@ -441,7 +460,8 @@ resource "aws_iam_role_policy" "ecs_finops_readonly" {
               "kms:ViaService" = "s3.${var.aws_region}.amazonaws.com"
               "kms:EncryptionContext:aws:s3:arn" = [
                 "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-billing.json",
-                "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-operational.json"
+                "${aws_s3_bucket.monitoring_assets.arn}/finops/latest-operational.json",
+                "${aws_s3_bucket.monitoring_assets.arn}/finops/live-report.html"
               ]
             }
           }
@@ -623,6 +643,17 @@ resource "aws_s3_object" "finops_worker" {
   content                = file("${path.module}/finops/cluster_worker.py")
   content_type           = "text/x-python"
   source_hash            = filesha256("${path.module}/finops/cluster_worker.py")
+  server_side_encryption = "aws:kms"
+  kms_key_id             = aws_kms_key.monitoring_assets.arn
+  depends_on             = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
+}
+
+resource "aws_s3_object" "finops_renderer" {
+  bucket                 = aws_s3_bucket.monitoring_assets.id
+  key                    = "finops/renderer.py"
+  content                = file("${path.module}/finops/ecs_report.py")
+  content_type           = "text/x-python"
+  source_hash            = filesha256("${path.module}/finops/ecs_report.py")
   server_side_encryption = "aws:kms"
   kms_key_id             = aws_kms_key.monitoring_assets.arn
   depends_on             = [aws_s3_bucket_public_access_block.monitoring_assets, aws_s3_bucket_server_side_encryption_configuration.monitoring_assets, aws_s3_bucket_versioning.monitoring_assets]
@@ -1206,6 +1237,8 @@ resource "aws_ecs_task_definition" "monitoring" {
         { name = "PYTHONDONTWRITEBYTECODE", value = "1" },
         { name = "NOVA_FINOPS_WORKER_KEY", value = aws_s3_object.finops_worker.key },
         { name = "NOVA_FINOPS_WORKER_SHA256", value = filesha256("${path.module}/finops/cluster_worker.py") },
+        { name = "NOVA_FINOPS_RENDERER_KEY", value = aws_s3_object.finops_renderer.key },
+        { name = "NOVA_FINOPS_RENDERER_SHA256", value = filesha256("${path.module}/finops/ecs_report.py") },
         { name = "NOVA_FINOPS_REGION", value = var.aws_region },
         { name = "NOVA_FINOPS_REPORT_BUCKET", value = aws_s3_bucket.monitoring_assets.id },
         { name = "NOVA_FINOPS_REPORT_KMS_ARN", value = aws_kms_key.monitoring_assets.arn },
@@ -1251,6 +1284,7 @@ resource "aws_ecs_task_definition" "monitoring" {
     aws_secretsmanager_secret_version.grafana_admin,
     aws_iam_role_policy.ecs_finops_readonly,
     aws_s3_object.finops_worker,
+    aws_s3_object.finops_renderer,
     aws_cloudwatch_log_group.finops
   ]
 

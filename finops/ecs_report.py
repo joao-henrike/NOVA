@@ -182,8 +182,8 @@ def render(report, tables):
     bill = report.get("billing") or {}
     op = report.get("operational") or {}
     now = dt.datetime.fromisoformat(report["generated_at"])
-    billing_status = source_status(report.get("billing"), now, 7200)
-    operational_status = source_status(report.get("operational"), now, 7200)
+    billing_status = source_status(report.get("billing"), now, 7200) if any((bill.get(scope) or {}).get("available") for scope in ("account", "project")) else "INDISPONÍVEL"
+    operational_status = source_status(report.get("operational"), now, 1800)
     metrics = bill.get("metrics") or {}
     cards = [
         ("Conta AWS · MTD", currency((bill.get("account") or {}).get("total_usd")), "Cost Explorer · conta"),
@@ -222,6 +222,35 @@ def render(report, tables):
 {"".join(sections)}
 <footer><p>Fontes: AWS Cost Explorer, Price List, Pricing Calculator (opcional), ECS, CloudWatch Metrics. Logs: bytes/eventos recebidos, não bytes faturados. Simulação de ingestão usa primeira faixa pública Standard × GB decimal, sem descontos ou tier efetivo; não adicionar à fatura. USD efetivo/unidade é custo líquido do grupo dividido por quantidade de unidade única, não tarifa contratual. Arquivo confidencial; não publique.</p></footer>
 <script>document.getElementById('print').addEventListener('click',()=>window.print());document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q));}});</script></main></body></html>"""
+
+
+def render_live(report, interval):
+    """Self-contained private HTML; no external requests except same-URL reload."""
+    if type(interval) is not int or not 300 <= interval <= 3600:
+        raise ValueError("Invalid collection interval")
+    generated = dt.datetime.fromisoformat(report["generated_at"])
+    if generated.tzinfo is None:
+        raise ValueError("Missing UTC offset")
+    stamp = int(generated.timestamp())
+    page = render(report, tabular(report))
+    page = page.replace("</head>", '<meta name="referrer" content="no-referrer"></head>', 1)
+    controls = (
+        '<section><strong>Portal FinOps · atualização automática</strong>'
+        '<p>O ECS publica a cada ' + str(interval) + ' segundos; faturamento depende da AWS. '
+        'Esta página consulta apenas o relatório privado, nunca as APIs de faturamento.</p>'
+        '<label><input type="checkbox" id="live-refresh" checked style="width:auto"> '
+        'Atualizar a página a cada 60 segundos (pausar para filtrar ou imprimir)</label>'
+        '<p id="live-age" role="status">Verificando idade da publicação…</p></section>'
+    )
+    script = (
+        '<script>(()=>{const published=' + str(stamp) + ',limit=' + str(interval * 2) + ';'
+        'const age=()=>{const s=Math.max(0,Math.floor(Date.now()/1000-published));'
+        'document.getElementById("live-age").textContent=(s>limit?"ATENÇÃO: publicação desatualizada · ":"Publicação · ")+s+" s atrás";};'
+        'age();setInterval(age,1000);setInterval(()=>{if(document.getElementById("live-refresh").checked'
+        '&&!document.getElementById("filter").value&&!document.hidden)location.reload();},60000);'
+        '})();</script>'
+    )
+    return page.replace("</header>", "</header>" + controls, 1).replace("</body>", script + "</body>", 1)
 
 
 def export(report, directory):
