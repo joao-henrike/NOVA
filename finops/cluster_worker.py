@@ -276,8 +276,8 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
     usage_by_architecture = {}
     for name in service_names:
         response = ecs.describe_services(cluster=cluster,services=[name])
-        if not response.get("services"):
-            continue
+        if response.get("failures") or len(response.get("services", [])) != 1:
+            raise RuntimeError("ECS service inventory is incomplete")
         service = response["services"][0]
         services[name] = service
         arns, token, seen_tokens = [], None, set()
@@ -564,7 +564,10 @@ def cycle(api,state,now):
     rows=metric_rows(metrics,clock)
     if rows:
         send_zabbix(rows)
-    print(json.dumps({"event":"nova_finops_cycle","status":"ok" if rows else "no_supported_samples",
+    ecs_keys = {"nova.d29.fargate_vcpu_hours", "nova.d29.fargate_gib_hours"}
+    ecs_samples_sent = ecs_keys.issubset({row["key"] for row in rows})
+    print(json.dumps({"event":"nova_finops_cycle","status":"ok" if ecs_samples_sent else "partial" if rows else "no_supported_samples",
+                      "ecs_samples_sent":ecs_samples_sent,
                       "metrics_sent":len(rows),"timestamp":clock}),flush=True)
 
 def main():

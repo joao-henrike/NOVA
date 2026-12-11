@@ -299,11 +299,16 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
                      "usage_by_architecture": {"X86_64": {"vcpu_hours": 1, "gib_hours": 2}}}}
         with patch("builtins.open"), patch.object(worker.os, "replace"), \
                 patch.object(worker, "collect_ecs_usage", side_effect=RuntimeError), \
-                patch.object(worker, "send_zabbix") as sender:
+                patch.object(worker, "send_zabbix") as sender, \
+                patch("builtins.print") as log:
             worker.cycle({"ecs": object()}, state, now)
         self.assertEqual(state["usage"], {})
         rows = sender.call_args.args[0]
         self.assertNotIn("nova.d29.fargate_cost_estimated_usd", [row["key"] for row in rows])
+        import json
+        event = json.loads(log.call_args.args[0])
+        self.assertFalse(event["ecs_samples_sent"])
+        self.assertEqual(event["status"], "partial")
 
     def test_calculator_is_read_only_and_capacity_changes_are_not_called(self):
         from pathlib import Path

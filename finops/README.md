@@ -174,8 +174,8 @@ run-rate and potential savings are clearly estimates, not realized savings.
 Cost Explorer's native daily forecast is preferred for the remaining month,
 with daily 85% prediction bounds added to actual month-to-date spend. Summing
 those daily bounds produces a component-wise envelope, not a joint 85%
-month-level confidence interval. A seven-day
-rolling estimate is used only when the native forecast is unavailable. Anomaly
+month-level confidence interval. The tagged project uses its own seven-day
+rolling estimate, independent of the account forecast. Anomaly
 counts are read from Cost Anomaly Detection only when an existing monitor ARN
 is configured using `finops_cost_anomaly_monitor_arn`.
 
@@ -199,3 +199,7 @@ configured and readable in the account. No estimate is created by the worker.
 The sidecar runs read-only with temporary ECS task credentials and cannot
 scale services, change task counts, write budgets, create monitors, or alter
 AWS resources.
+
+### Runtime acceptance
+
+The deployment gate requires a current-task CloudWatch event confirming both ECS usage samples were acknowledged by Zabbix, not merely a pricing-age or billing sample. Health checks report missing recent ECS samples as a warning. AWS billing availability, tag coverage and optional estimate/anomaly configuration are separate checks. Failed ECS inventory reads never reuse previous inventory under a new timestamp. The worker does not log account IDs or cluster names.

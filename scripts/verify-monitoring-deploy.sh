@@ -34,7 +34,7 @@ for ((attempt=1; attempt<=120; attempt++)); do
     jq -e --argjson cutoff "$(( ($(date +%s) - 1800) * 1000 ))" '.events | any(.timestamp >= $cutoff)' <<< "$events" >/dev/null; then
     finops_stream="finops-collector/finops-collector/$task_id"
     finops_events="$(aws logs filter-log-events --log-group-name "$finops_log_group" --log-stream-names "$finops_stream" --start-time "$(( ($(date +%s) - 1800) * 1000 ))" --filter-pattern '"nova_finops_cycle"' --region "$AWS_REGION" --output json 2>/dev/null)" || finops_events=''
-    if jq -e --argjson cutoff "$(( ($(date +%s) - 1800) * 1000 ))" '.events | any(.[]; .timestamp >= $cutoff and (try (.message | fromjson | (.event == "nova_finops_cycle" and (.metrics_sent // 0) > 0)) catch false))' <<< "$finops_events" >/dev/null; then
+    if jq -e --argjson cutoff "$(( ($(date +%s) - 1800) * 1000 ))" '.events | any(.[]; .timestamp >= $cutoff and (try (.message | fromjson | (.event == "nova_finops_cycle" and .status == "ok" and .ecs_samples_sent == true and (.metrics_sent // 0) >= 2)) catch false))' <<< "$finops_events" >/dev/null; then
       echo "MONITORING PASS: expected revision, Grafana, Zabbix collector and FinOps sidecar sent fresh samples."
       exit 0
     fi
