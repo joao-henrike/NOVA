@@ -188,6 +188,14 @@ def main():
                 good = row.get('status') in ('ok', 'degraded') and row.get('fresh', 0) > 0 and row.get('errors', 1) == 0
                 status = 'PASS' if good and not row.get('missing') and not row.get('stale') else 'WARN' if good else 'FAIL'
                 say(status, 'Cobertura CloudWatch', json.dumps(fields, sort_keys=True))
+                detail = latest('/ecs/'+BASE+'/monitoring', stream, 'nova_monitoring_coverage_detail')
+                if detail and detail.get('timestamp') == row.get('timestamp'):
+                    for item in detail.get('series', []):
+                        fields = [item.get(k) for k in ('key','namespace','metric','statistic','status')]
+                        if all(isinstance(v, str) and re.fullmatch(r'[A-Za-z0-9/_.-]{1,100}', v) for v in fields) and fields[-1] in ('missing','stale'):
+                            say('INFO', 'Métrica CloudWatch', ' | '.join(fields))
+                elif row.get('missing') or row.get('stale'):
+                    say('INFO', 'Diagnóstico individual', 'Requer coletor atualizado; sem lista no ciclo atual')
             else:
                 say('WARN', 'Cobertura CloudWatch', 'Evento estruturado recente ausente')
         checked('Coletor Zabbix / cobertura', collector)

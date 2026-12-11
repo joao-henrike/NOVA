@@ -796,6 +796,23 @@ def coverage(specs, values, clock):
             "fresh": len(fresh)}
 
 
+def coverage_details(specs, values, clock):
+    """Report contract identities only; no resource dimensions or sample values."""
+    details = []
+    for key, spec in sorted(specs.items()):
+        if not all(spec["dimensions"].values()):
+            continue
+        data = values.get(key, {})
+        status = "missing" if not data else "stale" if not any(
+            0 <= clock - ts <= max(900, int(spec["period"]) * 3) for ts in data
+        ) else None
+        if status:
+            details.append({"key": key, "namespace": spec["namespace"],
+                            "metric": spec["metricName"], "statistic": spec["statistic"],
+                            "period": spec["period"], "status": status})
+    return details
+
+
 def emit_cycle(status, counts, errors, clock):
     # JSON is intentionally restricted to counters and status, never credentials.
     print(json.dumps({"event": "nova_monitoring_cycle", "status": status,
@@ -919,6 +936,8 @@ def run():
             status = ("failed" if not healthy_cycle else
                       "degraded" if counts["missing"] or counts["stale"] else "ok")
             emit_cycle(status, {**counts, "data_samples": data_sample_count}, errors, clock)
+            print(json.dumps({"event": "nova_monitoring_coverage_detail", "timestamp": clock,
+                              "series": coverage_details(specs, values, clock)}, separators=(",", ":")), flush=True)
             print("NOVA collection: series=%d/%d, samples=%d, errors=%d" %
                   (counts["available"], counts["expected"], len(samples), errors), flush=True)
             if healthy_cycle:

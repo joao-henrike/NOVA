@@ -259,16 +259,15 @@ section 'BOOTSTRAP DO MONITORAMENTO (TAREFA ATUAL)'
 if [[ -n "${monitor_task:-}" ]]; then
   task_id="${monitor_task##*/}"
   stream="monitoring-bootstrap/monitoring-bootstrap/${task_id}"
-  bootstrap_logs="$(aws_json logs get-log-events --log-group-name "$LOG_GROUP" --log-stream-name "$stream" --start-from-head --limit 1000)" || bootstrap_logs=''
-  if [[ -z "$bootstrap_logs" ]]; then
-    warn 'Bootstrap NOVA' 'Log stream da tarefa atual indisponivel'
-  elif jq -e '.events[]?.message | contains("NOVA monitoring bootstrap complete")' <<<"$bootstrap_logs" >/dev/null 2>&1; then
-    ok 'Bootstrap NOVA' "Concluido na tarefa atual ${task_id:0:12}"
-  elif jq -e '.events[]?.message | contains("MONITORING BOOTSTRAP FAILED")' <<<"$bootstrap_logs" >/dev/null 2>&1; then
-    bad 'Bootstrap NOVA' 'Falha na tarefa atual; revisar CloudWatch Logs'
-    jq -r '.events[]?.message | select(contains("MONITORING BOOTSTRAP FAILED"))' <<<"$bootstrap_logs" | tail -n 2
+  # Match the current task stream, not a capped page of historic messages.
+  bootstrap_logs="$(aws_json logs filter-log-events --log-group-name "$LOG_GROUP" --log-stream-names "$stream" --filter-pattern '"NOVA monitoring bootstrap complete"')" || bootstrap_logs=''
+  verification="$(aws_json logs filter-log-events --log-group-name "$LOG_GROUP" --log-stream-names "$stream" --start-time "$(( ($(date +%s) - 2700) * 1000 ))" --filter-pattern '"NOVA monitoring verification passed"')" || verification=''
+  if [[ -n "$verification" ]] && jq -e '.events | length > 0' <<<"$verification" >/dev/null 2>&1; then
+    ok 'Bootstrap NOVA' 'Coletor confirmou ciclo recente na tarefa atual'
+  elif [[ -n "$bootstrap_logs" ]] && jq -e '.events | length > 0' <<<"$bootstrap_logs" >/dev/null 2>&1; then
+    warn 'Bootstrap NOVA' 'Bootstrap concluido; ciclo recente nao confirmado'
   else
-    warn 'Bootstrap NOVA' 'Sem conclusao registrada na tarefa atual'
+    warn 'Bootstrap NOVA' 'Sem evidencia de conclusao ou ciclo recente na tarefa atual'
   fi
 else
   bad 'Bootstrap NOVA' 'Nao existe tarefa atual de monitoramento RUNNING'
