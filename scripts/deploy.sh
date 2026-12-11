@@ -263,6 +263,7 @@ terraform show -json "$APPLICATION_PLAN" > "$APPLICATION_JSON"
 
 # Application changes may replace ECS task definitions, but must not modify unrelated infrastructure.
 bash "$ROOT_DIR/scripts/check-application-plan.sh" "$APPLICATION_JSON"
+python3 "$ROOT_DIR/scripts/check-monitoring-task-size.py" "$APPLICATION_JSON"
 
 log "Review and approve the exact application plan"
 python3 "$ROOT_DIR/scripts/release_plan_gate.py" application "$APPLICATION_PLAN" "$APPLICATION_JSON"

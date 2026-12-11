@@ -73,6 +73,33 @@ def decode_catalog(value):
     return json.loads(gzip.decompress(base64.b64decode(value)))
 
 
+def catalog_from_dashboards(dashboards):
+    """Derive the collector's compact query inventory from the verified S3 bundle."""
+    finops = {"nova-28-finops-global", "nova-29-finops-resources", "nova-30-finops-optimization"}
+    result = []
+    for dashboard in dashboards:
+        panels = []
+        for panel in dashboard["panels"]:
+            source = (panel.get("datasource") or {}).get("uid", "")
+            title = panel["title"]
+            if source not in ("nova-cloudwatch", "nova-zabbix") and not (
+                panel.get("type") == "text" and (
+                    dashboard["uid"] in finops or title.startswith("Seção | ")
+                    or title == "NOVA | Contexto e leitura"
+                )
+            ):
+                continue
+            panels.append({
+                "title": title,
+                "unit": panel.get("fieldConfig", {}).get("defaults", {}).get("unit", "short"),
+                "source": source, "type": panel["type"], "gridPos": panel["gridPos"],
+                "fieldConfig": panel.get("fieldConfig", {}), "options": panel.get("options", {}),
+                "target": (panel.get("targets") or [None])[0],
+            })
+        result.append({"uid": dashboard["uid"], "title": dashboard["title"], "panels": panels})
+    return result
+
+
 def utc(value=None):
     return value or dt.datetime.now(UTC)
 
@@ -839,10 +866,8 @@ def run():
             )
     sender_host, trapper_host, sender_tls = sender_config(os.environ)
     trapper_identity = sender_identity(os.environ)
-    catalog = decode_catalog(os.environ["NOVA_ZABBIX_CATALOG_B64"])
     variables = json.loads(os.environ["NOVA_RESOURCE_VARS"])
     interval = max(300, min(3600, int(os.getenv("NOVA_COLLECTION_SECONDS", "900"))))
-    specs, items, docs = inventory(catalog, variables)
     password = bootstrap.resolve_zabbix_password(os.environ)
     z = bootstrap.Zabbix(os.environ["ZABBIX_URL"])
     grafana = bootstrap.Grafana(os.environ["GRAFANA_URL"], os.environ["GRAFANA_PASSWORD"])
@@ -855,12 +880,19 @@ def run():
         start = time.monotonic()
         try:
             if not provisioned:
+                original = None
+                if os.getenv("NOVA_DASHBOARD_BUCKET"):
+                    original = aws.dashboard_bundle(os.environ["NOVA_DASHBOARD_BUCKET"], os.environ["NOVA_DASHBOARD_SHA256"])
+                    catalog = catalog_from_dashboards(original)
+                else:
+                    # Compatibility for the separate, opt-in split monitoring candidate.
+                    catalog = decode_catalog(os.environ["NOVA_ZABBIX_CATALOG_B64"])
+                specs, items, docs = inventory(catalog, variables)
                 z.token = z.login(password)
                 groupid = ensure_items(z, items, trapper_host, trapper_identity)
                 ensure_triggers(z, interval)
                 ensure_dashboards(grafana, docs)
-                if os.getenv("NOVA_DASHBOARD_BUCKET"):
-                    original = aws.dashboard_bundle(os.environ["NOVA_DASHBOARD_BUCKET"], os.environ["NOVA_DASHBOARD_SHA256"])
+                if original is not None:
                     ensure_original_dashboards(grafana, original)
                 # Zabbix server configuration cache may lag newly created trappers.
                 time.sleep(70)
