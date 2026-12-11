@@ -43,6 +43,42 @@ make_plan aws_s3_bucket.monitoring_assets '["create"]'; pass "monitoring asset b
 make_plan aws_s3_bucket.monitoring_assets '["delete"]'; fail "monitoring bucket deletion"
 make_plan aws_kms_key.monitoring_task_events '["create"]'; pass "monitoring KMS"
 make_plan aws_kms_key.monitoring_task_events '["delete"]'; fail "monitoring KMS deletion"
+
+# Frontend SNS delivery: create-only resources and one exact KMS statement.
+for resource in aws_sns_topic.frontend_alerts aws_sns_topic_policy.frontend_alerts 'aws_cloudwatch_metric_alarm.frontend_no_healthy_targets[0]'; do
+  make_plan "$resource" '["create"]'; pass "frontend alert create"
+  make_plan "$resource" '["delete"]'; fail "frontend alert delete"
+  make_plan "$resource" '["update"]'; fail "unreviewed frontend alert update"
+done
+python3 - "$tmp/plan.json" <<'PY'
+import json
+import sys
+account = "123456789012"
+old = {"Version": "2012-10-17", "Statement": [{"Sid": "EnableAccountIAM", "Effect": "Allow", "Principal": {"AWS": "arn:aws:iam::" + account + ":root"}, "Action": "kms:*", "Resource": "*"}]}
+new = {**old, "Statement": old["Statement"] + [{
+    "Sid": "AllowCloudWatchAlarmsForFrontendSNS", "Effect": "Allow",
+    "Principal": {"Service": "cloudwatch.amazonaws.com"},
+    "Action": ["kms:Decrypt", "kms:GenerateDataKey*"], "Resource": "*",
+    "Condition": {"StringEquals": {"aws:SourceAccount": account},
+                  "ArnLike": {"aws:SourceArn": "arn:aws:cloudwatch:us-east-1:" + account + ":alarm:cloudstart-dev-frontend-no-healthy-targets"}}
+}]}
+base = {"arn": "arn:aws:kms:us-east-1:" + account + ":key/test-key", "enable_key_rotation": True}
+with open(sys.argv[1], "w") as f:
+    json.dump({"resource_changes": [{"mode": "managed", "address": "aws_kms_key.monitoring_task_events",
+          "change": {"actions": ["update"], "before": {**base, "policy": json.dumps(old)},
+                     "after": {**base, "policy": json.dumps(new)}, "after_unknown": {}}}]}, f)
+PY
+pass "scoped KMS policy addition"
+cp "$tmp/plan.json" "$tmp/kms-good.json"
+jq '.resource_changes[0].change.after.enable_key_rotation=false' "$tmp/kms-good.json" > "$tmp/plan.json"
+fail "KMS rotation setting change"
+jq '.resource_changes[0].change.after.policy |= (fromjson | .Statement[1].Action=["kms:*"] | tojson)' "$tmp/kms-good.json" > "$tmp/plan.json"
+fail "KMS excessive permissions"
+jq '.resource_changes[0].change.after.policy |= (fromjson | .Statement[0].Effect="Deny" | tojson)' "$tmp/kms-good.json" > "$tmp/plan.json"
+fail "KMS existing policy change"
+jq '.resource_changes[0].change.after.policy |= (fromjson | .Statement[1].Condition.ArnLike["aws:SourceArn"]="*" | tojson)' "$tmp/kms-good.json" > "$tmp/plan.json"
+fail "KMS unscoped alarm"
+
 make_plan aws_db_instance.monitoring '["delete","create"]'; fail "monitoring DB replacement"
 make_plan aws_db_instance.monitoring '["update"]'; fail "unverified monitoring DB update"
 jq -nc '{resource_changes:[{mode:"managed",address:"aws_db_instance.monitoring",change:{actions:["update"],before:{backup_retention_period:1,instance_class:"db.t4g.micro"},after:{backup_retention_period:7,instance_class:"db.t4g.micro"},after_unknown:{}}}]}' > "$tmp/plan.json"
