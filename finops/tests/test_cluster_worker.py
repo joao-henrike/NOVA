@@ -265,6 +265,46 @@ class FinOpsClusterWorkerTests(unittest.TestCase):
         self.assertEqual(idle, 2)
         self.assertAlmostEqual(savings, 730.0 * (0.25 * 0.04 + 0.5 * 0.004) * 2)
 
+    def test_ecs_inventory_paginates_and_ignores_pending_tasks(self):
+        now = dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)
+        class FakeECS:
+            def __init__(self):
+                self.requests = []
+            def describe_services(self, **kwargs):
+                return {"services": [{"runningCount": 2}]}
+            def list_tasks(self, **kwargs):
+                self.requests.append(kwargs)
+                if "nextToken" not in kwargs:
+                    return {"taskArns": ["first"], "nextToken": "next"}
+                return {"taskArns": ["second", "pending"]}
+            def describe_tasks(self, **kwargs):
+                return {"tasks": [dict(taskDefinitionArn="definition",
+                    lastStatus="PENDING" if arn == "pending" else "RUNNING",
+                    startedAt=now-dt.timedelta(seconds=worker.INTERVAL))
+                    for arn in kwargs["tasks"]]}
+            def describe_task_definition(self, **kwargs):
+                return {"taskDefinition": {"cpu": "1024", "memory": "2048"}}
+        ecs = FakeECS()
+        usage = worker.collect_ecs_usage(ecs, "cluster", ["service"], now)
+        self.assertEqual(ecs.requests[1]["nextToken"], "next")
+        self.assertAlmostEqual(usage["vcpu_hours"], 2 * worker.INTERVAL / 3600)
+        self.assertAlmostEqual(usage["gib_hours"], 4 * worker.INTERVAL / 3600)
+
+    def test_failed_ecs_refresh_does_not_republish_stale_usage(self):
+        from unittest.mock import patch
+        now = dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)
+        clock = int(now.timestamp())
+        state = {"billing_at": clock, "pricing_at": clock,
+                 "rates": {"fargate_x86_64_vcpu": 0.04}, "usage": {
+                     "usage_by_architecture": {"X86_64": {"vcpu_hours": 1, "gib_hours": 2}}}}
+        with patch("builtins.open"), patch.object(worker.os, "replace"), \
+                patch.object(worker, "collect_ecs_usage", side_effect=RuntimeError), \
+                patch.object(worker, "send_zabbix") as sender:
+            worker.cycle({"ecs": object()}, state, now)
+        self.assertEqual(state["usage"], {})
+        rows = sender.call_args.args[0]
+        self.assertNotIn("nova.d29.fargate_cost_estimated_usd", [row["key"] for row in rows])
+
     def test_calculator_is_read_only_and_capacity_changes_are_not_called(self):
         from pathlib import Path
         source = Path("finops/cluster_worker.py").read_text()

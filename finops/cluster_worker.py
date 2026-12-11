@@ -280,11 +280,28 @@ def collect_ecs_usage(ecs, cluster, service_names, now):
             continue
         service = response["services"][0]
         services[name] = service
-        arns = ecs.list_tasks(cluster=cluster,serviceName=name,
-                              desiredStatus="RUNNING",maxResults=100).get("taskArns",[])
+        arns, token, seen_tokens = [], None, set()
+        while True:
+            request = dict(cluster=cluster, serviceName=name,
+                           desiredStatus="RUNNING", maxResults=100)
+            if token:
+                request["nextToken"] = token
+            page = ecs.list_tasks(**request)
+            arns.extend(page.get("taskArns", []))
+            token = page.get("nextToken")
+            if not token:
+                break
+            if token in seen_tokens:
+                raise RuntimeError("ECS task pagination repeated a token")
+            seen_tokens.add(token)
+        arns = list(dict.fromkeys(arns))
         for pos in range(0,len(arns),100):
-            tasks = ecs.describe_tasks(cluster=cluster,tasks=arns[pos:pos+100]).get("tasks",[])
-            for task in tasks:
+            response = ecs.describe_tasks(cluster=cluster,tasks=arns[pos:pos+100])
+            if response.get("failures"):
+                raise RuntimeError("ECS task inventory is incomplete")
+            for task in response.get("tasks", []):
+                if task.get("lastStatus") != "RUNNING":
+                    continue
                 arn = task["taskDefinitionArn"]
                 if arn not in definitions:
                     definitions[arn] = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
@@ -438,6 +455,8 @@ def cycle(api,state,now):
     with open("/tmp/nova-finops-ready.new","w",encoding="ascii") as heartbeat:
         heartbeat.write(str(clock))
     os.replace("/tmp/nova-finops-ready.new","/tmp/nova-finops-ready")
+    # Never republish a previous inventory as a new observation after a failure.
+    state["usage"] = {}
     try:
         usage=collect_ecs_usage(api["ecs"],CLUSTER,SERVICES,now)
         metrics["nova.d29.fargate_vcpu_hours"]=usage["vcpu_hours"]
@@ -496,7 +515,8 @@ def cycle(api,state,now):
                           "project_groups":len(project_rows),
                           "account_scope":"available" if account_days else "unavailable",
                           "project_scope":"available" if project_rows else "untagged_or_unavailable",
-                          "forecast_source":"cost_explorer" if "nova.d28.forecast_month_p85_lower_usd" in metrics else "rolling_fallback",
+                          "account_forecast_source":"cost_explorer" if "nova.d28.account_forecast_month_usd" in metrics else "unavailable",
+                          "project_forecast_source":"rolling_estimate" if "nova.d28.forecast_month_usd" in metrics else "unavailable",
                           "anomaly_monitor_configured":bool(ANOMALY_MONITOR_ARN),
                           "timestamp":clock}),flush=True)
 
@@ -552,8 +572,8 @@ def main():
         raise RuntimeError("FinOps AWS account scope is missing or invalid")
     api=clients()
     state={"billing_at":0,"pricing_at":0,"rates":{},"rds_records":{},"usage":{}}
-    print(json.dumps({"event":"nova_finops_start","account":ACCOUNT,"region":REGION,
-                      "cluster":CLUSTER,"collection_interval_seconds":INTERVAL,
+    print(json.dumps({"event":"nova_finops_start","region":REGION,
+                      "collection_interval_seconds":INTERVAL,
                       "billing_refresh_seconds":BILLING_INTERVAL,
                       "calculator_estimate_configured":bool(CALCULATOR_ID),
                       "cost_anomaly_monitor_configured":bool(ANOMALY_MONITOR_ARN),
