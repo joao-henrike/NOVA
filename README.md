@@ -1,5 +1,9 @@
 # NOVA / CloudStart
 
+> **English overview:** NOVA is an infrastructure-as-code project for an AWS web application using Terraform, ECS/Fargate, ECR, RDS PostgreSQL, private networking, and Zabbix/Grafana observability. It includes guarded deployment and lifecycle operations, CI quality checks, database migration tests and container smoke tests. CI configuration is not proof of a successful live AWS deployment. AWS operations can incur charges; follow the account/region checks and approved runbook.
+>
+> **Engineering review:** [CI workflow](.github/workflows/ci.yml) · [Architecture](docs/architecture.md) · [Deployment runbook](docs/TESTE1-DEPLOY-TEARDOWN.md) · [Implementation state](docs/current-state.md) · [Security](docs/security.md). The original Portuguese operational guide remains authoritative.
+
 [![Terraform](https://img.shields.io/badge/Terraform-1.16.4-7B42BC?logo=terraform)](https://developer.hashicorp.com/terraform)
 [![AWS](https://img.shields.io/badge/AWS-ECS%20%7C%20RDS%20%7C%20VPC-FF9900?logo=amazonaws)](https://aws.amazon.com/)
 [![NOVA CI](https://github.com/joao-henrike/NOVA/actions/workflows/ci.yml/badge.svg)](https://github.com/joao-henrike/NOVA/actions/workflows/ci.yml)
