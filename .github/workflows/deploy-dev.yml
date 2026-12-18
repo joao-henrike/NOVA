@@ -137,7 +137,7 @@ jobs:
           echo "TF_VAR_backend_auth_secret_arn=$BACKEND_AUTH_SECRET_ARN" >> "$GITHUB_ENV"
 
       - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@062b18b96a7aff071d4dc91bc00c4c1a7945b076
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47
         with:
           mask-password: true
 
